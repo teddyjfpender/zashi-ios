@@ -25,6 +25,19 @@ extension HomeView {
             }
             .disabled(walletStatus == .restoring)
             .padding(.top, 32)
+            
+            if store.featureFlags.starknet {
+                ActionRow(
+                    icon: Asset.Assets.Icons.zashiLogoSq.image,
+                    title: "Starknet",
+                    desc: "Try the Starknet/Tongo demo flow",
+                    customIcon: true,
+                    divider: true
+                ) {
+                    store.send(.starknetTapped)
+                }
+                .padding(.vertical, 16)
+            }
 
             if !store.isKeystoneAccountActive {
                 ActionRow(

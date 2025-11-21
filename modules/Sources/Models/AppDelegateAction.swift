@@ -6,6 +6,7 @@
 //
 
 import Foundation
+#if os(iOS) || os(tvOS)
 import BackgroundTasks
 
 public enum AppDelegateAction: Equatable {
@@ -14,3 +15,10 @@ public enum AppDelegateAction: Equatable {
     case willEnterForeground
     case backgroundTask(BGProcessingTask)
 }
+#else
+public enum AppDelegateAction: Equatable {
+    case didFinishLaunching
+    case didEnterBackground
+    case willEnterForeground
+}
+#endif

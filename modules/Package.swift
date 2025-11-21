@@ -1,4 +1,4 @@
-// swift-tools-version: 5.7
+// swift-tools-version: 5.9
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -7,7 +7,8 @@ let package = Package(
     name: "modules",
     defaultLocalization: "en",
     platforms: [
-        .iOS(.v16)
+        .iOS(.v16),
+        .macOS(.v14)
     ],
     products: [
         .library(name: "About", targets: ["About"]),
@@ -94,19 +95,33 @@ let package = Package(
         .library(name: "WhatsNew", targets: ["WhatsNew"]),
         .library(name: "WhatsNewProvider", targets: ["WhatsNewProvider"]),
         .library(name: "ZcashSDKEnvironment", targets: ["ZcashSDKEnvironment"]),
-        .library(name: "ZecKeyboard", targets: ["ZecKeyboard"])
+        .library(name: "ZecKeyboard", targets: ["ZecKeyboard"]),
+        .library(name: "StarknetDemo", targets: ["StarknetDemo"]),
+        // Starknet / Ghost vendored packages
+        .library(name: "GhostSHE", targets: ["GhostSHE"]),
+        .library(name: "GhostTongo", targets: ["GhostTongo"]),
+        .library(name: "GhostWalletSDK", targets: ["GhostWalletSDK"]),
+        .library(name: "GhostTesting", targets: ["GhostTesting"]),
+        .library(name: "StarknetWalletClient", targets: ["StarknetWalletClient"])
     ],
     dependencies: [
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.22.0"),
         .package(url: "https://github.com/pointfreeco/swift-case-paths", from: "1.5.6"),
         .package(url: "https://github.com/pointfreeco/swift-url-routing", from: "0.6.2"),
-        .package(url: "https://github.com/zcash-hackworks/MnemonicSwift", from: "2.2.5"),
+        .package(path: "Vendors/MnemonicSwift"),
         .package(url: "https://github.com/Electric-Coin-Company/zcash-swift-wallet-sdk", from: "2.4.0"),
-        .package(url: "https://github.com/flexa/flexa-ios.git", exact: "1.0.9"),
-        .package(url: "https://github.com/pacu/zcash-swift-payment-uri", from: "1.0.0"),
+        .package(path: "Vendors/flexa-ios"),
+        .package(path: "Vendors/zcash-swift-payment-uri"),
         .package(url: "https://github.com/airbnb/lottie-spm.git", from: "4.5.1"),
         .package(url: "https://github.com/KeystoneHQ/keystone-sdk-ios/", from: "0.0.1"),
-        .package(url: "https://github.com/mgriebling/BigDecimal.git", from: Version(stringLiteral: "2.2.3"))
+        .package(path: "Vendors/BigDecimal"),
+        // Starknet / Ghost dependencies
+        .package(url: "https://github.com/software-mansion/starknet.swift.git", from: "0.14.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+        .package(url: "https://github.com/Sajjon/K1.git", from: "0.3.0"),
+        .package(url: "https://github.com/attaswift/BigInt.git", from: "5.3.0"),
+        .package(url: "https://github.com/krzyzanowskim/CryptoSwift.git", from: "1.8.0"),
+        .package(url: "https://github.com/keefertaylor/Base58Swift.git", from: "2.1.0")
     ],
     targets: [
         .target(
@@ -692,6 +707,7 @@ let package = Package(
                 "RequestZec",
                 "SDKSynchronizer",
                 "Scan",
+                "StarknetDemo",
                 "SendConfirmation",
                 "SendFeedback",
                 "SendForm",
@@ -1105,6 +1121,7 @@ let package = Package(
         .target(
             name: "Utils",
             dependencies: [
+                "Generated",
                 .product(name: "ZcashLightClientKit", package: "zcash-swift-wallet-sdk"),
                 .product(name: "CasePaths", package: "swift-case-paths"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
@@ -1221,6 +1238,70 @@ let package = Package(
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
             ],
             path: "Sources/Features/ZecKeyboard"
+        ),
+        .target(
+            name: "StarknetDemo",
+            dependencies: [
+                "StarknetWalletClient",
+                .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
+            ],
+            path: "Sources/Features/StarknetDemo"
+        ),
+        // MARK: - Starknet / Ghost vendored targets
+        .target(
+            name: "GhostSHE",
+            dependencies: [
+                .product(name: "BigInt", package: "BigInt"),
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "Starknet", package: "starknet.swift")
+            ],
+            path: "Vendors/Ghost/she/Sources/SHE",
+            swiftSettings: [
+                .unsafeFlags(["-O", "-cross-module-optimization"], .when(configuration: .debug))
+            ]
+        ),
+        .target(
+            name: "GhostTongo",
+            dependencies: [
+                "GhostSHE",
+                .product(name: "Starknet", package: "starknet.swift"),
+                "CryptoSwift",
+                "Base58Swift"
+            ],
+            path: "Vendors/Ghost/tongo/Sources/Tongo",
+            swiftSettings: [
+                .unsafeFlags(["-O", "-cross-module-optimization"], .when(configuration: .debug))
+            ]
+        ),
+        .target(
+            name: "GhostWalletSDK",
+            dependencies: [
+                "GhostTongo",
+                "GhostSHE",
+                .product(name: "Starknet", package: "starknet.swift"),
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "K1", package: "K1"),
+                .product(name: "BigInt", package: "BigInt")
+            ],
+            path: "Vendors/Ghost/wallet-sdk/Sources/WalletSDK",
+            swiftSettings: [
+                .unsafeFlags(["-O", "-cross-module-optimization"], .when(configuration: .debug))
+            ]
+        ),
+        .target(
+            name: "GhostTesting",
+            dependencies: [
+                .product(name: "Starknet", package: "starknet.swift")
+            ],
+            path: "Vendors/Ghost/testing/Sources/Testing"
+        ),
+        .target(
+            name: "StarknetWalletClient",
+            dependencies: [
+                "GhostWalletSDK",
+                .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
+            ],
+            path: "Sources/Dependencies/StarknetWalletClient"
         )
     ]
 )

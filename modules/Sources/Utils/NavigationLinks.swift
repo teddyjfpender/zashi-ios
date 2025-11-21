@@ -5,23 +5,28 @@ extension View {
         isActive: Binding<Bool>,
         destination: @escaping () -> Destination
     ) -> some View {
-        NavigationLink<Self, Destination>(
-            isActive: isActive,
-            destination: destination,
-            label: { self }
-        )
+        #if os(macOS)
+        // On macOS this helper is unused; return self to avoid deprecated NavigationLink API warnings.
+        self
+        #else
+        NavigationLink(isActive: isActive, destination: destination, label: { self })
+        #endif
     }
 
     public func navigationLinkEmpty<Destination: View>(
         isActive: Binding<Bool>,
         destination: @escaping () -> Destination
     ) -> some View {
-        return self.overlay(
+        #if os(macOS)
+        self
+        #else
+        self.overlay(
             NavigationLink<EmptyView, Destination>(
                 isActive: isActive,
                 destination: destination,
                 label: { EmptyView() }
             )
         )
+        #endif
     }
 }

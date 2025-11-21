@@ -108,6 +108,7 @@ public struct Home {
         case presentKeystoneWeb
         case rateTooltipTapped
         case receiveScreenRequested
+        case starknetTapped
         case receiveTapped
         case resolveReviewRequest
         case retrySync
@@ -210,6 +211,10 @@ public struct Home {
                 return .none
 
             case .swapWithNearTapped:
+                state.moreRequest = false
+                return .none
+            
+            case .starknetTapped:
                 state.moreRequest = false
                 return .none
 

@@ -8,7 +8,9 @@
 import AVFoundation
 import Foundation
 import LocalAuthentication
+#if canImport(UIKit)
 import UIKit
+#endif
 import Generated
 import Utils
 
@@ -142,7 +144,11 @@ private struct SystemVersionItem: SupportDataGeneratorItem {
     }
 
     func generate() -> [(String, String)] {
+        #if canImport(UIKit)
         return [(Constants.systemVersionKey, UIDevice.current.systemVersion)]
+        #else
+        return [(Constants.systemVersionKey, ProcessInfo.processInfo.operatingSystemVersionString)]
+        #endif
     }
 }
 

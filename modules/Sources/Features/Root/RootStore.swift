@@ -37,6 +37,7 @@ import SwapAndPay
 // Path
 import CurrencyConversionSetup
 import Home
+import StarknetDemo
 import Receive
 import RecoveryPhraseDisplay
 import CoordFlows
@@ -66,6 +67,7 @@ public struct Root {
             case currencyConversionSetup
             case receive
             case requestZecCoordFlow
+            case starknetDemo
             case scanCoordFlow
             case sendCoordFlow
             case settings
@@ -134,6 +136,7 @@ public struct Root {
         public var currencyConversionSetupState = CurrencyConversionSetup.State.initial
         public var receiveState = Receive.State.initial
         public var requestZecCoordFlowState = RequestZecCoordFlow.State.initial
+        public var starknetDemoState = StarknetDemo.State()
         public var scanCoordFlowState = ScanCoordFlow.State.initial
         public var sendCoordFlowState = SendCoordFlow.State.initial
         public var settingsState = Settings.State.initial
@@ -221,6 +224,7 @@ public struct Root {
         case currencyConversionSetup(CurrencyConversionSetup.Action)
         case receive(Receive.Action)
         case requestZecCoordFlow(RequestZecCoordFlow.Action)
+        case starknetDemo(StarknetDemo.Action)
         case scanCoordFlow(ScanCoordFlow.Action)
         case sendAgainRequested(TransactionState)
         case sendCoordFlow(SendCoordFlow.Action)
@@ -361,6 +365,10 @@ public struct Root {
         
         Scope(state: \.scanCoordFlowState, action: \.scanCoordFlow) {
             ScanCoordFlow()
+        }
+
+        Scope(state: \.starknetDemoState, action: \.starknetDemo) {
+            StarknetDemo()
         }
         
         Scope(state: \.addKeystoneHWWalletCoordFlowState, action: \.addKeystoneHWWalletCoordFlow) {

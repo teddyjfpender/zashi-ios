@@ -10,6 +10,15 @@ import Combine
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import Generated
+#if canImport(UIKit)
+import UIKit
+public typealias QRColor = UIColor
+public typealias QRImage = UIImage
+#else
+import AppKit
+public typealias QRColor = NSColor
+public typealias QRImage = NSImage
+#endif
 
 public enum QRCodeGenerator {
     public enum QRCodeError: Error {
@@ -25,7 +34,7 @@ public enum QRCodeGenerator {
         from string: String,
         maxPrivacy: Bool = true,
         vendor: Vendor = .zashi,
-        color: UIColor = Asset.Colors.primary.systemColor,
+        color: QRColor = Asset.Colors.primary.systemColor,
         overlayedWithZcashLogo: Bool = true
     ) -> Future<CGImage, Never> {
         Future<CGImage, Never> { promise in
@@ -50,7 +59,7 @@ public enum QRCodeGenerator {
         scale: CGFloat = 15,
         maxPrivacy: Bool = true,
         vendor: Vendor = .zashi,
-        color: UIColor = Asset.Colors.primary.systemColor,
+        color: QRColor = Asset.Colors.primary.systemColor,
         overlayedWithZcashLogo: Bool = true
     ) -> CGImage? {
         let data = string.data(using: String.Encoding.utf8)
@@ -101,13 +110,20 @@ public enum QRCodeGenerator {
         let filename = export ? "QROverlay" : "QRDynamicOverlay"
         let overlayImageName = "\(vendorPrefix)\(filename)\(maxPrivacyPostfix)"
         
-        guard let overlayImage = UIImage(named: overlayImageName) else {
-            return nil
-        }
+        #if canImport(UIKit)
+        guard let overlayImage = QRImage(named: overlayImageName) else { return nil }
+        #else
+        guard let overlayImage = Bundle.main.image(forResource: NSImage.Name(overlayImageName)) else { return nil }
+        #endif
 
-        guard let iconCIImage = CIImage(image: overlayImage) else {
-            return nil
-        }
+        #if canImport(UIKit)
+        guard let cg = overlayImage.cgImage else { return nil }
+        let iconCIImage = CIImage(cgImage: cg)
+        #else
+        var proposed = CGRect(origin: .zero, size: overlayImage.size)
+        guard let cg = overlayImage.cgImage(forProposedRect: &proposed, context: nil, hints: nil) else { return nil }
+        let iconCIImage = CIImage(cgImage: cg)
+        #endif
         
         let ratio = 0.25
         let size = baseImage.extent.width * ratio
@@ -145,7 +161,7 @@ extension CIImage {
         return blackTransparentFilter.outputImage
     }
 
-    func tinted(using color: UIColor) -> CIImage?
+    func tinted(using color: QRColor) -> CIImage?
     {
         guard
             let transparentQRImage = transparent,

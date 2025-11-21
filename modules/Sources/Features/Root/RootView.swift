@@ -20,6 +20,7 @@ import RecoveryPhraseDisplay
 import CoordFlows
 import ServerSetup
 import Settings
+import StarknetDemo
 import TorSetup
 
 public struct RootView: View {
@@ -220,6 +221,15 @@ private extension RootView {
                                 tokenName: tokenName
                             )
                         }
+                        .navigationLinkEmpty(isActive: store.bindingFor(.starknetDemo)) {
+                            StarknetDemoView(
+                                store:
+                                    store.scope(
+                                        state: \.starknetDemoState,
+                                        action: \.starknetDemo
+                                    )
+                            )
+                        }
                         .popover(isPresented: $store.signWithKeystoneCoordFlowBinding) {
                             SignWithKeystoneCoordFlowView(
                                 store:
@@ -386,6 +396,12 @@ private extension RootView {
 
                     Button(L10n.Root.Debug.Option.nukeWallet) {
                         store.send(.initialization(.resetZashiRequest(true)))
+                    }
+
+                    if store.featureFlags.starknet {
+                        Button("Starknet Demo") {
+                            store.path = .starknetDemo
+                        }
                     }
                 }
             }

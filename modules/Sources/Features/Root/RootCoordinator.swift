@@ -141,6 +141,11 @@ extension Root {
                 state.transactionsCoordFlowState = .initial
                 state.path = .transactionsCoordFlow
                 return .none
+            
+            case .home(.starknetTapped):
+                state.starknetDemoState = StarknetDemo.State()
+                state.path = .starknetDemo
+                return .none
                 
             case .home(.currencyConversionSetupTapped):
                 state.currencyConversionSetupState = .initial

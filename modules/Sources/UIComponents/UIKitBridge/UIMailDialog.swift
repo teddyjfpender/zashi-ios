@@ -6,10 +6,12 @@
 //
 
 import Foundation
+#if canImport(UIKit)
 import MessageUI
 import UIKit
 import SwiftUI
 import SupportDataGenerator
+#endif
 
 public class UIMailDialog: UIView {
     public var completion: (() -> Void)?
