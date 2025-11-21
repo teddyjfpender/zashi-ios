@@ -94,7 +94,8 @@ extension SecantApp {
             $0 = FeatureFlags(
                 appLaunchBiometric: true,
                 flexa: true,
-                sendingScreen: true
+                sendingScreen: true,
+                starknet: true
             )
         }
 #else
@@ -102,7 +103,8 @@ extension SecantApp {
             $0 = FeatureFlags(
                 appLaunchBiometric: true,
                 flexa: true,
-                sendingScreen: true
+                sendingScreen: true,
+                starknet: false
             )
         }
 #endif
