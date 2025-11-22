@@ -135,6 +135,11 @@ public struct StarknetDemoView: View {
             
             Text(store.network == .mainnet ? "STRK · Mainnet" : "STRK · Sepolia")
                 .zFont(.medium, size: 14, style: Design.Text.secondary)
+            
+            if let eth = ethBalanceDisplay() {
+                Text("ETH: \(eth)")
+                    .zFont(.medium, size: 12, style: Design.Text.secondary)
+            }
         }
     }
     
@@ -152,8 +157,8 @@ public struct StarknetDemoView: View {
             
             Spacer(minLength: 8)
             
-            homeButton(L10n.SwapAndPay.pay, icon: Asset.Assets.Icons.pay.image) {
-                store.send(.deriveTapped)
+            homeButton("Refresh", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isLoading, disabled: store.isLoading || store.derivedAccount == nil) {
+                store.send(.balanceTapped)
             }
             
             Spacer(minLength: 8)
@@ -324,8 +329,12 @@ public struct StarknetDemoView: View {
     }
     
     private func displayBalance() -> String {
-        guard let felt = Felt(fromHex: store.balanceHex),
-              let big = BigUInt(felt.toHex().replacingOccurrences(of: "0x", with: ""), radix: 16),
+        let trimmedHex = store.balanceHex.lowercased()
+        if trimmedHex == "—" || trimmedHex.isEmpty {
+            return "—"
+        }
+        let normalized = padHex(trimmedHex)
+        guard let big = BigUInt(normalized, radix: 16),
               let decimal = Decimal(string: big.description) else {
             return "0.000"
         }
@@ -338,6 +347,32 @@ public struct StarknetDemoView: View {
         formatter.maximumFractionDigits = 3
         formatter.numberStyle = .decimal
         return formatter.string(from: value as NSNumber) ?? "0.000"
+    }
+    
+    private func ethBalanceDisplay() -> String? {
+        let trimmedHex = store.ethBalanceHex.lowercased()
+        if trimmedHex == "—" || trimmedHex.isEmpty {
+            return nil
+        }
+        let normalized = padHex(trimmedHex)
+        guard let big = BigUInt(normalized, radix: 16),
+              let decimal = Decimal(string: big.description) else {
+            return nil
+        }
+        let decimals: Int = 18
+        let divisor = powDecimal(Decimal(10), decimals)
+        let value = decimal / divisor
+        let formatter = NumberFormatter()
+        formatter.minimumFractionDigits = 3
+        formatter.maximumFractionDigits = 3
+        formatter.numberStyle = .decimal
+        return formatter.string(from: value as NSNumber)
+    }
+    
+    private func padHex(_ hex: String) -> String {
+        let trimmed = hex.replacingOccurrences(of: "0x", with: "")
+        let padded = String(repeating: "0", count: max(0, 64 - trimmed.count)) + trimmed
+        return padded
     }
     
     private func powDecimal(_ base: Decimal, _ exp: Int) -> Decimal {

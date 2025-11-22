@@ -2,12 +2,14 @@ import Foundation
 import ComposableArchitecture
 @preconcurrency import Starknet
 @preconcurrency import GhostWalletSDK
+import BigInt
 
 public enum StarknetWalletClientError: Error, Equatable {
     case invalidHex(String)
     case invalidMnemonic
     case notImplemented
     case alreadyDeployed
+    case invalidBalanceResponse
 }
 
 public struct StarknetAccountData: Equatable, Sendable {
@@ -54,7 +56,8 @@ public struct StarknetWalletClient: Sendable {
     ) throws -> StarknetAccountData
     
     /// Fetch STRK balance for an account on a given network.
-    public var balance: @Sendable (_ account: StarknetAccountData, _ network: StarknetNetwork) async throws -> Felt
+    /// Fetch balances (STRK and ETH) as hex uint256 strings (0x…).
+    public var balance: @Sendable (_ account: StarknetAccountData, _ network: StarknetNetwork) async throws -> (strk: String, eth: String)
     
     /// Transfer STRK and return the transaction hash.
     public var transfer: @Sendable (
@@ -123,7 +126,7 @@ extension StarknetWalletClient {
         return "0x" + padded
     }
     
-    public static let liveValue = StarknetWalletClient(
+    public static let liveImplementation = StarknetWalletClient(
         deriveAccount: { mnemonic, passphrase, derivationPath, classHashHex, saltHex in
             try derive(
                 mnemonic: mnemonic,
@@ -143,20 +146,40 @@ extension StarknetWalletClient {
             guard let feltAddress = Felt(fromHex: account.addressHex) else {
                 throw StarknetWalletClientError.invalidHex(account.addressHex)
             }
-            let call = StarknetCall(
-                contractAddress: Felt(fromHex: "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d")!, // STRK
-                entrypoint: starknetSelector(from: "balanceOf"),
-                calldata: [feltAddress]
+            
+            func fetchTokenBalance(_ tokenHex: String) async throws -> BigUInt? {
+                guard let tokenFelt = Felt(fromHex: tokenHex) else { return nil }
+                let call = StarknetCall(
+                    contractAddress: tokenFelt,
+                    entrypoint: starknetSelector(from: "balanceOf"),
+                    calldata: [feltAddress]
+                )
+                let result = try await provider.send(
+                    request: RequestBuilder.callContract(call, at: .tag(.latest))
+                )
+                guard result.count >= 2 else { return nil }
+                let low = result[0].value
+                let high = result[1].value
+                return high << 128 | low
+            }
+            
+            // Try STRK and ETH tokens (Sepolia/testnet)
+            let strkToken = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+            let ethToken = "0x049d36570d4e46f48e99674bd3fcc84644ddd6b96f7c741b1562b82f9e004dc7"
+            
+            let strk = try await fetchTokenBalance(strkToken) ?? .zero
+            let eth = try await fetchTokenBalance(ethToken) ?? .zero
+            
+            print("Starknet balance fetch:")
+            print("  address: \(account.addressHex)")
+            print("  strk: \(strk)")
+            print("  eth: \(eth)")
+            print("  rpc: \(rpcURL)")
+            
+            return (
+                strk: "0x" + String(strk, radix: 16),
+                eth: "0x" + String(eth, radix: 16)
             )
-            let result = try await provider.send(
-                request: RequestBuilder.callContract(call, at: .tag(.latest))
-            )
-            // balanceOf returns uint256 (low, high)
-            let low = result.first?.value ?? 0
-            let high = result.dropFirst().first?.value ?? 0
-            let big = high << 128 | low
-            let hex = "0x" + String(big, radix: 16)
-            return Felt(fromHex: hex) ?? .zero
         },
         transfer: { account, toAddressHex, amountHex, network in
             let wallet = try StarknetWallet(
@@ -241,7 +264,7 @@ extension StarknetWalletClient {
         sepolia: .sepolia
     )
     
-    public static let testValue = StarknetWalletClient(
+    public static let testImplementation = StarknetWalletClient(
         deriveAccount: { mnemonic, passphrase, derivationPath, classHashHex, saltHex in
             try derive(
                 mnemonic: mnemonic,
@@ -251,7 +274,7 @@ extension StarknetWalletClient {
                 saltHex: saltHex
             )
         },
-        balance: { _, _ in .zero },
+        balance: { _, _ in (strk: "0x0", eth: "0x0") },
         transfer: { _, _, _, _ in .zero },
         deployAccount: { _, _ in .zero },
         mainnet: .mainnet,
@@ -259,6 +282,11 @@ extension StarknetWalletClient {
     )
 }
 
+extension StarknetWalletClient: DependencyKey {
+    public static let liveValue: StarknetWalletClient = liveImplementation
+    public static let previewValue: StarknetWalletClient = testImplementation
+}
+
 extension StarknetWalletClient: TestDependencyKey {
-    public static let previewValue = testValue
+    public static let testValue: StarknetWalletClient = testImplementation
 }

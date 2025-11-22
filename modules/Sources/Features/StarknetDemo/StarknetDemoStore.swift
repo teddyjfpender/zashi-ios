@@ -22,6 +22,7 @@ public struct StarknetDemo {
         public var network: Network = .sepolia
         public var derivedAccount: StarknetAccountData?
         public var balanceHex: String = "—"
+        public var ethBalanceHex: String = "—"
         public var lastDeployTx: String?
         public var isLoading = false
         public var isDeriving = false
@@ -35,13 +36,42 @@ public struct StarknetDemo {
         case onAppear
         case binding(BindingAction<State>)
         case deriveTapped
-        case deriveResponse(TaskResult<StarknetAccountData>)
+        case deriveResponse(Result<StarknetAccountData, String>)
         case balanceTapped
-        case balanceResponse(TaskResult<Felt>)
+        case balanceResponse(Result<(strk: String, eth: String), String>)
         case deployTapped
-        case deployResponse(TaskResult<Felt>)
+        case deployResponse(Result<String, String>)
         case clearError
         case accountSwitcherTapped
+
+        public static func == (lhs: Action, rhs: Action) -> Bool {
+            switch (lhs, rhs) {
+            case (.onAppear, .onAppear),
+                 (.deriveTapped, .deriveTapped),
+                 (.balanceTapped, .balanceTapped),
+                 (.deployTapped, .deployTapped),
+                 (.clearError, .clearError),
+                 (.accountSwitcherTapped, .accountSwitcherTapped):
+                return true
+            case (.binding(let a), .binding(let b)):
+                return a == b
+            case (.deriveResponse(let a), .deriveResponse(let b)):
+                return a == b
+            case (.balanceResponse(let a), .balanceResponse(let b)):
+                switch (a, b) {
+                case (.success(let l), .success(let r)):
+                    return l.strk == r.strk && l.eth == r.eth
+                case (.failure(let l), .failure(let r)):
+                    return l == r
+                default:
+                    return false
+                }
+            case (.deployResponse(let a), .deployResponse(let b)):
+                return a == b
+            default:
+                return false
+            }
+        }
     }
     
     @Dependency(\.starknetWalletClient) var starknetWalletClient
@@ -97,19 +127,22 @@ public struct StarknetDemo {
                 state.error = nil
                 let network = state.network == .mainnet ? starknetWalletClient.mainnet : starknetWalletClient.sepolia
                 return .run { send in
-                    await send(
-                        .balanceResponse(
-                            TaskResult {
-                                try await starknetWalletClient.balance(account, network)
-                            }
-                        )
-                    )
+                    do {
+                        let balances = try await starknetWalletClient.balance(account, network)
+                        await send(.balanceResponse(.success(balances)))
+                    } catch {
+                        await send(.balanceResponse(.failure(error.localizedDescription)))
+                        #if DEBUG
+                        print("⚠️ Starknet balance error: \(error)")
+                        #endif
+                    }
                 }
                 .cancellable(id: state.derivationPath) // stable id per account
                 
-            case .balanceResponse(.success(let felt)):
+            case .balanceResponse(.success(let hexes)):
                 state.isLoading = false
-                state.balanceHex = felt.toHex()
+                state.balanceHex = hexes.strk
+                state.ethBalanceHex = hexes.eth
                 return .none
                 
             case .balanceResponse(.failure(let error)):
@@ -129,15 +162,15 @@ public struct StarknetDemo {
                 return .run { send in
                     do {
                         let hash = try await starknetWalletClient.deployAccount(account, network)
-                        await send(.deployResponse(.success(hash)))
+                        await send(.deployResponse(.success(hash.toHex())))
                     } catch {
-                        await send(.deployResponse(.failure(error)))
+                        await send(.deployResponse(.failure(error.localizedDescription)))
                     }
                 }
                 
             case .deployResponse(.success(let txHash)):
                 state.isDeploying = false
-                state.lastDeployTx = txHash.toHex()
+                state.lastDeployTx = txHash
                 return .send(.balanceTapped)
             
             case .deployResponse(.failure(let error)):
@@ -179,19 +212,18 @@ private extension StarknetDemo {
         let salt = trimmedSalt.isEmpty ? nil : trimmedSalt
 
         return .run { send in
-            await send(
-                .deriveResponse(
-                    TaskResult {
-                        try starknetWalletClient.deriveAccount(
-                            mnemonic,
-                            "",
-                            path,
-                            classHash,
-                            salt
-                        )
-                    }
+            do {
+                let account = try starknetWalletClient.deriveAccount(
+                    mnemonic,
+                    "",
+                    path,
+                    classHash,
+                    salt
                 )
-            )
+                await send(.deriveResponse(.success(account)))
+            } catch {
+                await send(.deriveResponse(.failure(error.localizedDescription)))
+            }
         }
         .cancellable(id: "starknet-derive", cancelInFlight: true)
     }
