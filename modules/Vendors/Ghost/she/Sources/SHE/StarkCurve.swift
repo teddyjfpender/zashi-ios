@@ -149,7 +149,7 @@ public enum StarkCurve {
 
     // RCB complete doubling formula - 31 steps
     var t0 = fieldMul(X1, X1)        // step 1: t0 = X1²
-    var t1 = fieldMul(Y1, Y1)        // t1 = Y1²
+    let t1 = fieldMul(Y1, Y1)        // t1 = Y1²
     var t2 = fieldMul(Z1, Z1)        // t2 = Z1²
     var t3 = fieldMul(X1, Y1)        // t3 = X1*Y1
     t3 = fieldAdd(t3, t3)            // step 5: t3 = 2*X1*Y1

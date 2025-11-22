@@ -97,12 +97,14 @@ let package = Package(
         .library(name: "ZcashSDKEnvironment", targets: ["ZcashSDKEnvironment"]),
         .library(name: "ZecKeyboard", targets: ["ZecKeyboard"]),
         .library(name: "StarknetDemo", targets: ["StarknetDemo"]),
+        .library(name: "TongoClient", targets: ["TongoClient"]),
         // Starknet / Ghost vendored packages
         .library(name: "SHE", targets: ["SHE"]),
         .library(name: "Tongo", targets: ["Tongo"]),
         .library(name: "GhostWalletSDK", targets: ["GhostWalletSDK"]),
         .library(name: "GhostTesting", targets: ["GhostTesting"]),
-        .library(name: "StarknetWalletClient", targets: ["StarknetWalletClient"])
+        .library(name: "StarknetWalletClient", targets: ["StarknetWalletClient"]),
+        .library(name: "TongoClient", targets: ["TongoClient"])
     ],
     dependencies: [
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.22.0"),
@@ -1249,10 +1251,21 @@ let package = Package(
                 "Models",
                 "WalletStorage",
                 "StarknetWalletClient",
+                "TongoClient",
                 .product(name: "Starknet", package: "starknet.swift"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
             ],
             path: "Sources/Features/StarknetDemo"
+        ),
+        .target(
+            name: "TongoClient",
+            dependencies: [
+                "GhostWalletSDK",
+                .product(name: "ComposableArchitecture", package: "swift-composable-architecture"),
+                .product(name: "BigInt", package: "BigInt"),
+                .product(name: "Starknet", package: "starknet.swift")
+            ],
+            path: "Sources/Dependencies/TongoClient"
         ),
         // MARK: - Starknet / Ghost vendored targets
         .target(

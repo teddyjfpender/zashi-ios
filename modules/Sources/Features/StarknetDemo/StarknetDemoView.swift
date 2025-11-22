@@ -56,9 +56,7 @@ public struct StarknetDemoView: View {
             }
             .applyScreenBackground()
             .navigationBarHidden(true)
-            .onChange(of: store.network) { _ in
-                store.send(.balanceTapped)
-            }
+            .onChange(of: store.network) { _ in store.send(.balanceTapped) }
             .task {
                 store.send(.onAppear)
             }
@@ -95,7 +93,7 @@ public struct StarknetDemoView: View {
             
             HStack(spacing: 12) {
                 CapsuleIconButton(image: Asset.Assets.eyeOn.image) {
-                    // placeholder for hide balances toggle
+                    store.send(.toggleConfidential)
                 }
                 CapsuleIconButton(image: Image(systemName: "gearshape")) {
                     // placeholder for settings
@@ -121,31 +119,73 @@ public struct StarknetDemoView: View {
                 Text("ETH: \(eth)")
                     .zFont(.medium, size: 12, style: Design.Text.secondary)
             }
+            
+            if store.isConfidential {
+                VStack(spacing: 2) {
+                    Text("Tongo balance: \(store.tongoBalance.description)")
+                        .zFont(.medium, size: 12, style: Design.Text.secondary)
+                    Text("Pending: \(store.tongoPending.description)")
+                        .zFont(.medium, size: 12, style: Design.Text.secondary)
+                    if store.isTongoLoading {
+                        ProgressView().scaleEffect(0.7)
+                    }
+                }
+            }
         }
     }
     
     private var buttonsRow: some View {
         HStack {
-            homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
-                showReceiveSheet = true
-            }
-            
-            Spacer(minLength: 8)
-            
-            homeButton("Deploy", icon: Asset.Assets.Icons.sent.image, isLoading: store.isDeploying, disabled: store.isDeploying || store.derivedAccount == nil) {
-                store.send(.deployTapped)
-            }
-            
-            Spacer(minLength: 8)
-            
-            homeButton("Refresh", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isLoading, disabled: store.isLoading || store.derivedAccount == nil) {
-                store.send(.balanceTapped)
-            }
-            
-            Spacer(minLength: 8)
-            
-            homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTransferring, disabled: store.isTransferring || store.derivedAccount == nil) {
-                store.send(.transferTapped)
+            if store.isConfidential {
+                homeButton("Fund", icon: Asset.Assets.Icons.received.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoFund(amount: BigInt(1)))
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoTransfer(to: store.tongoPublicKey, amount: BigInt(1)))
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoWithdraw(to: "0x1234567890abcdef", amount: BigInt(1)))
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Rollover", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoRollover)
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Ragequit", icon: Asset.Assets.Icons.dotsMenu.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoRagequit)
+                }
+            } else {
+                homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
+                    showReceiveSheet = true
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Deploy", icon: Asset.Assets.Icons.sent.image, isLoading: store.isDeploying, disabled: store.isDeploying || store.derivedAccount == nil) {
+                    store.send(.deployTapped)
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Refresh", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isLoading, disabled: store.isLoading || store.derivedAccount == nil) {
+                    store.send(.balanceTapped)
+                }
+                
+                Spacer(minLength: 8)
+                
+                homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTransferring, disabled: store.isTransferring || store.derivedAccount == nil) {
+                    store.send(.transferTapped)
+                }
             }
         }
         .zFont(.medium, size: 12, style: Design.Text.primary)
@@ -186,10 +226,21 @@ public struct StarknetDemoView: View {
             infoRow(title: "Public key", value: store.derivedAccount?.publicKeyHex ?? "—", monospaced: true)
             
             if let tx = store.lastDeployTx {
-                infoRow(title: "Last deploy tx", value: shorten(tx))
+                    infoRow(title: "Last deploy tx", value: shorten(tx))
             }
             if store.isDeploying {
                 infoRow(title: "Status", value: "Deploying…")
+            }
+
+            if store.isConfidential {
+                Divider()
+                infoRow(title: "Tongo address", value: store.tongoAddress, monospaced: true)
+                infoRow(title: "Tongo pubkey", value: store.tongoPublicKey, monospaced: true)
+                infoRow(title: "Index", value: "\(store.tongoIndex)")
+                infoRow(title: "Next index", value: "\(store.tongoNextIndex) → \(shorten(store.tongoNextAddress))")
+                if let tx = store.lastTongoTx {
+                    infoRow(title: "Last Tongo tx", value: shorten(tx))
+                }
             }
             
             ZashiButton(

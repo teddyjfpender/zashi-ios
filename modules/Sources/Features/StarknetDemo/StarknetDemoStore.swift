@@ -4,6 +4,19 @@ import Foundation
 import StarknetWalletClient
 import WalletStorage
 import BigInt
+import TongoClient
+
+public enum StarknetDemoError: Error, Equatable {
+    case message(String)
+}
+
+private extension StarknetDemoError {
+    var message: String {
+        switch self {
+        case .message(let s): return s
+        }
+    }
+}
 
 @Reducer
 public struct StarknetDemo {
@@ -30,6 +43,17 @@ public struct StarknetDemo {
         public var transferAmount: String = ""
         public var isTransferring = false
         public var showTransferSheet = false
+        public var isConfidential = false
+        public var isTongoLoading = false
+        public var tongoAddress: String = "—"
+        public var tongoPublicKey: String = "—"
+        public var tongoBalance: BigInt = .zero
+        public var tongoPending: BigInt = .zero
+        public var tongoNonce: BigInt = .zero
+        public var tongoIndex: Int = 0
+        public var tongoNextIndex: Int = 1
+        public var tongoNextAddress: String = "—"
+        public var lastTongoTx: String?
         public var isLoading = false
         public var isDeriving = false
         public var isDeploying = false
@@ -45,16 +69,28 @@ public struct StarknetDemo {
         case setTransferAmount(String)
         case setShowTransferSheet(Bool)
         case deriveTapped
-        case deriveResponse(Result<StarknetAccountData, String>)
+        case deriveResponse(Result<StarknetAccountData, StarknetDemoError>)
         case balanceTapped
-        case balanceResponse(Result<(strk: String, eth: String), String>)
+        case balanceResponse(Result<(strk: String, eth: String), StarknetDemoError>)
         case deployTapped
-        case deployResponse(Result<String, String>)
+        case deployResponse(Result<String, StarknetDemoError>)
         case transferTapped
         case transferSubmitted
-        case transferResponse(Result<String, String>)
+        case transferResponse(Result<String, StarknetDemoError>)
         case clearError
         case accountSwitcherTapped
+        // Confidential / Tongo
+        case toggleConfidential
+        case tongoDiscover
+        case tongoDiscoverResponse(Result<TongoDiscoveryResult, StarknetDemoError>)
+        case tongoRefresh
+        case tongoRefreshResponse(Result<TongoAccountState, StarknetDemoError>)
+        case tongoFund(amount: BigInt)
+        case tongoTransfer(to: String, amount: BigInt)
+        case tongoWithdraw(to: String, amount: BigInt)
+        case tongoRollover
+        case tongoRagequit
+        case tongoTxResponse(Result<String, StarknetDemoError>)
 
         public static func == (lhs: Action, rhs: Action) -> Bool {
             switch (lhs, rhs) {
@@ -65,7 +101,12 @@ public struct StarknetDemo {
                  (.transferTapped, .transferTapped),
                  (.transferSubmitted, .transferSubmitted),
                  (.clearError, .clearError),
-                 (.accountSwitcherTapped, .accountSwitcherTapped):
+                 (.accountSwitcherTapped, .accountSwitcherTapped),
+                 (.toggleConfidential, .toggleConfidential),
+                 (.tongoDiscover, .tongoDiscover),
+                 (.tongoRefresh, .tongoRefresh),
+                 (.tongoRollover, .tongoRollover),
+                 (.tongoRagequit, .tongoRagequit):
                 return true
             case (.setNetwork(let a), .setNetwork(let b)):
                 return a == b
@@ -97,14 +138,39 @@ public struct StarknetDemo {
                 default:
                     return false
                 }
-            default:
-                return false
+            case (.tongoDiscoverResponse(let a), .tongoDiscoverResponse(let b)):
+                switch (a, b) {
+                case (.success(let l), .success(let r)):
+                    return l == r
+                case (.failure(let l), .failure(let r)):
+                    return l == r
+                default:
+                    return false
+                }
+                case (.tongoRefreshResponse(let a), .tongoRefreshResponse(let b)):
+                    switch (a, b) {
+                    case (.success(let l), .success(let r)):
+                        return l == r
+                    case (.failure, .failure):
+                        return true
+                    default:
+                        return false
+                    }
+                case (.tongoTxResponse(let a), .tongoTxResponse(let b)):
+                    switch (a, b) {
+                    case (.success(let l), .success(let r)): return l == r
+                    case (.failure, .failure): return true
+                    default: return false
+                    }
+                default:
+                    return false
+                }
             }
         }
-    }
     
     @Dependency(\.starknetWalletClient) var starknetWalletClient
     @Dependency(\.walletStorage) var walletStorage
+    @Dependency(\.tongoClient) var tongoClient
     
     public var body: some Reducer<State, Action> {
         Reduce { state, action in
@@ -158,7 +224,7 @@ public struct StarknetDemo {
                 
             case .deriveResponse(.failure(let error)):
                 state.isDeriving = false
-                state.error = "Derivation failed: \(error)"
+                state.error = "Derivation failed: \(error.message)"
                 return .none
 
             case .balanceTapped:
@@ -171,7 +237,7 @@ public struct StarknetDemo {
                         let balances = try await starknetWalletClient.balance(account, network)
                         await send(.balanceResponse(.success(balances)))
                     } catch {
-                        await send(.balanceResponse(.failure(error.localizedDescription)))
+                        await send(.balanceResponse(.failure(.message(error.localizedDescription))))
                         #if DEBUG
                         print("⚠️ Starknet balance error: \(error)")
                         #endif
@@ -187,7 +253,7 @@ public struct StarknetDemo {
                 
             case .balanceResponse(.failure(let error)):
                 state.isLoading = false
-                state.error = "Balance failed: \(error)"
+                state.error = "Balance failed: \(error.message)"
                 return .none
                 
             case .deployTapped:
@@ -204,7 +270,7 @@ public struct StarknetDemo {
                         let hash = try await starknetWalletClient.deployAccount(account, network)
                         await send(.deployResponse(.success(hash.toHex())))
                     } catch {
-                        await send(.deployResponse(.failure(error.localizedDescription)))
+                        await send(.deployResponse(.failure(.message(error.localizedDescription))))
                     }
                 }
                 
@@ -215,7 +281,7 @@ public struct StarknetDemo {
             
             case .deployResponse(.failure(let error)):
                 state.isDeploying = false
-                state.error = "Deploy failed: \(error)"
+                state.error = "Deploy failed: \(error.message)"
                 return .none
 
             case .transferTapped:
@@ -254,7 +320,7 @@ public struct StarknetDemo {
                         let hash = try await starknetWalletClient.transfer(account, to, amountHex, network)
                         await send(.transferResponse(.success(hash.toHex())))
                     } catch {
-                        await send(.transferResponse(.failure(error.localizedDescription)))
+                        await send(.transferResponse(.failure(.message(error.localizedDescription))))
                     }
                 }
 
@@ -273,6 +339,98 @@ public struct StarknetDemo {
                 state.isDeriving = false
                 state.isLoading = false
                 state.error = nil
+                return .none
+
+            case .toggleConfidential:
+                state.isConfidential.toggle()
+                return state.isConfidential ? .send(.tongoDiscover) : .none
+
+            case .tongoDiscover:
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.error = nil
+                return tongoDiscoverEffect(state: &state, starknet: account)
+
+            case .tongoDiscoverResponse(.success(let result)):
+                state.isTongoLoading = false
+                if let active = result.active {
+                    state.tongoAddress = active.addressHex
+                    state.tongoPublicKey = active.publicKeyHex
+                    state.tongoBalance = active.balance
+                    state.tongoPending = active.pending
+                    state.tongoNonce = active.nonce
+                    state.tongoIndex = active.index
+                }
+                if let next = result.nextReceive {
+                    state.tongoNextIndex = next.index
+                    state.tongoNextAddress = next.addressHex
+                }
+                return .none
+
+            case .tongoDiscoverResponse(.failure(let error)):
+                state.isTongoLoading = false
+                state.error = "Tongo discover failed: \(error.message)"
+                return .none
+
+            case .tongoRefresh:
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.error = nil
+                return tongoRefreshEffect(state: &state, starknet: account)
+
+            case .tongoRefreshResponse(.success(let res)):
+                state.isTongoLoading = false
+                state.tongoAddress = res.addressHex
+                state.tongoPublicKey = res.publicKeyHex
+                state.tongoBalance = res.balance
+                state.tongoPending = res.pending
+                state.tongoNonce = res.nonce
+                state.tongoIndex = res.index
+                return .none
+
+            case .tongoRefreshResponse(.failure(let err)):
+                state.isTongoLoading = false
+                state.error = "Tongo refresh failed: \(err.message)"
+                return .none
+
+            case .tongoFund(let amount):
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.lastTongoTx = nil
+                return tongoOpEffect(state: &state, op: .fund(amount), starknet: account)
+
+            case .tongoTransfer(let to, let amount):
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.lastTongoTx = nil
+                return tongoOpEffect(state: &state, op: .transfer(to: to, amount: amount), starknet: account)
+
+            case .tongoWithdraw(let to, let amount):
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.lastTongoTx = nil
+                return tongoOpEffect(state: &state, op: .withdraw(to: to, amount: amount), starknet: account)
+
+            case .tongoRollover:
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.lastTongoTx = nil
+                return tongoOpEffect(state: &state, op: .rollover, starknet: account)
+
+            case .tongoRagequit:
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.lastTongoTx = nil
+                return tongoOpEffect(state: &state, op: .ragequit, starknet: account)
+
+            case .tongoTxResponse(.success(let hash)):
+                state.isTongoLoading = false
+                state.lastTongoTx = hash
+                return .concatenate(.send(.tongoRefresh), .send(.balanceTapped))
+
+            case .tongoTxResponse(.failure(let err)):
+                state.isTongoLoading = false
+                state.error = "Tongo operation failed: \(err.message)"
                 return .none
             }
         }
@@ -313,9 +471,93 @@ private extension StarknetDemo {
                 )
                 await send(.deriveResponse(.success(account)))
             } catch {
-                await send(.deriveResponse(.failure(error.localizedDescription)))
+                await send(.deriveResponse(.failure(.message(error.localizedDescription))))
             }
         }
-                .cancellable(id: "starknet-derive", cancelInFlight: true)
+        .cancellable(id: "starknet-derive", cancelInFlight: true)
+    }
+}
+
+private extension StarknetDemo {
+    enum TongoOp {
+        case fund(BigInt)
+        case transfer(to: String, amount: BigInt)
+        case withdraw(to: String, amount: BigInt)
+        case rollover
+        case ragequit
+    }
+
+    func tongoDiscoverEffect(state: inout State, starknet: StarknetAccountData) -> Effect<Action> {
+        let mnemonic = state.mnemonic
+        let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
+        return .run { send in
+            do {
+                let (snAccount, provider) = try makeStarknetAccount(from: starknet)
+                let res = try await tongoClient.discover(mnemonic, snAccount, contract, provider, 2)
+                await send(.tongoDiscoverResponse(.success(res)))
+            } catch {
+                await send(.tongoDiscoverResponse(.failure(.message(error.localizedDescription))))
+            }
+        }
+    }
+
+    func tongoRefreshEffect(state: inout State, starknet: StarknetAccountData) -> Effect<Action> {
+        let mnemonic = state.mnemonic
+        let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
+        let idx = state.tongoIndex
+        return .run { send in
+            do {
+                let (snAccount, provider) = try makeStarknetAccount(from: starknet)
+                let res = try await tongoClient.balance(mnemonic, idx, snAccount, contract, provider)
+                await send(.tongoRefreshResponse(.success(res)))
+            } catch {
+                await send(.tongoRefreshResponse(.failure(.message(error.localizedDescription))))
+            }
+        }
+    }
+
+    func tongoOpEffect(state: inout State, op: TongoOp, starknet: StarknetAccountData) -> Effect<Action> {
+        let mnemonic = state.mnemonic
+        let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
+        let idx = state.tongoIndex
+        return .run { send in
+            do {
+                let (snAccount, provider) = try makeStarknetAccount(from: starknet)
+                let hash: Felt
+                switch op {
+                case .fund(let amt):
+                    hash = try await tongoClient.fund(mnemonic, idx, snAccount, contract, provider, amt)
+                case .transfer(let to, let amt):
+                    hash = try await tongoClient.transfer(mnemonic, idx, snAccount, contract, provider, to, amt)
+                case .withdraw(let to, let amt):
+                    hash = try await tongoClient.withdraw(mnemonic, idx, snAccount, contract, provider, to, amt)
+                case .rollover:
+                    hash = try await tongoClient.rollover(mnemonic, idx, snAccount, contract, provider)
+                case .ragequit:
+                    hash = try await tongoClient.ragequit(mnemonic, idx, snAccount, contract, provider)
+                }
+                await send(.tongoTxResponse(.success(hash.toHex())))
+            } catch {
+                await send(.tongoTxResponse(.failure(.message(error.localizedDescription))))
+            }
+        }
+    }
+
+    func makeStarknetAccount(from data: StarknetAccountData) throws -> (StarknetAccount, StarknetProviderProtocol) {
+        guard
+            let address = Felt(fromHex: data.addressHex),
+            let pk = Felt(fromHex: data.privateKeyHex)
+        else { throw StarknetWalletClientError.invalidHex("starknet account") }
+
+        let provider = StarknetProvider(url: URL(string: "https://starknet-sepolia.g.alchemy.com/starknet/version/rpc/v0_9/B-Gw-B-hV805x00WY6hXRJc3OMqU-zxQ")!)
+        let signer = StarkCurveSigner(privateKey: pk)!
+        let account = StarknetAccount(
+            address: address,
+            signer: signer,
+            provider: provider,
+            chainId: StarknetChainId.sepolia,
+            cairoVersion: .one
+        )
+        return (account, provider)
     }
 }
