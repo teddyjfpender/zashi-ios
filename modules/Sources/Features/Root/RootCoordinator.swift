@@ -7,6 +7,7 @@
 
 import ComposableArchitecture
 import ZcashLightClientKit
+import StarknetDemo
 
 extension Root {
     public func coordinatorReduce() -> Reduce<Root.State, Root.Action> {

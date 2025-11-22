@@ -98,8 +98,8 @@ let package = Package(
         .library(name: "ZecKeyboard", targets: ["ZecKeyboard"]),
         .library(name: "StarknetDemo", targets: ["StarknetDemo"]),
         // Starknet / Ghost vendored packages
-        .library(name: "GhostSHE", targets: ["GhostSHE"]),
-        .library(name: "GhostTongo", targets: ["GhostTongo"]),
+        .library(name: "SHE", targets: ["SHE"]),
+        .library(name: "Tongo", targets: ["Tongo"]),
         .library(name: "GhostWalletSDK", targets: ["GhostWalletSDK"]),
         .library(name: "GhostTesting", targets: ["GhostTesting"]),
         .library(name: "StarknetWalletClient", targets: ["StarknetWalletClient"])
@@ -108,14 +108,15 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.22.0"),
         .package(url: "https://github.com/pointfreeco/swift-case-paths", from: "1.5.6"),
         .package(url: "https://github.com/pointfreeco/swift-url-routing", from: "0.6.2"),
+        .package(path: "Vendors/swift-navigation"),
         .package(path: "Vendors/MnemonicSwift"),
         .package(url: "https://github.com/Electric-Coin-Company/zcash-swift-wallet-sdk", from: "2.4.0"),
         .package(path: "Vendors/flexa-ios"),
         .package(path: "Vendors/zcash-swift-payment-uri"),
         .package(url: "https://github.com/airbnb/lottie-spm.git", from: "4.5.1"),
         .package(url: "https://github.com/KeystoneHQ/keystone-sdk-ios/", from: "0.0.1"),
-        .package(path: "Vendors/BigDecimal"),
         // Starknet / Ghost dependencies
+        .package(path: "Vendors/BigDecimalStub"),
         .package(url: "https://github.com/software-mansion/starknet.swift.git", from: "0.14.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
         .package(url: "https://github.com/Sajjon/K1.git", from: "0.3.0"),
@@ -933,7 +934,6 @@ let package = Package(
         .target(
             name: "SwapAndPay",
             dependencies: [
-                "BigDecimal",
                 "Generated",
                 "Models",
                 "PartnerKeys",
@@ -950,7 +950,6 @@ let package = Package(
                 "AudioServices",
                 "BalanceBreakdown",
                 "BalanceFormatter",
-                "BigDecimal",
                 "DerivationTool",
                 "Generated",
                 "Models",
@@ -1131,7 +1130,8 @@ let package = Package(
         .target(
             name: "Vendors",
             dependencies: [
-                .product(name: "KeystoneSDK", package: "keystone-sdk-ios")
+                .product(name: "KeystoneSDK", package: "keystone-sdk-ios"),
+                .product(name: "SwiftNavigation", package: "swift-navigation")
             ],
             path: "Sources/Vendors"
         ),
@@ -1249,7 +1249,7 @@ let package = Package(
         ),
         // MARK: - Starknet / Ghost vendored targets
         .target(
-            name: "GhostSHE",
+            name: "SHE",
             dependencies: [
                 .product(name: "BigInt", package: "BigInt"),
                 .product(name: "Crypto", package: "swift-crypto"),
@@ -1261,9 +1261,9 @@ let package = Package(
             ]
         ),
         .target(
-            name: "GhostTongo",
+            name: "Tongo",
             dependencies: [
-                "GhostSHE",
+                "SHE",
                 .product(name: "Starknet", package: "starknet.swift"),
                 "CryptoSwift",
                 "Base58Swift"
@@ -1276,8 +1276,8 @@ let package = Package(
         .target(
             name: "GhostWalletSDK",
             dependencies: [
-                "GhostTongo",
-                "GhostSHE",
+                "Tongo",
+                "SHE",
                 .product(name: "Starknet", package: "starknet.swift"),
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "K1", package: "K1"),

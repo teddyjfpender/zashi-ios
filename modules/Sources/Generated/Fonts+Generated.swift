@@ -122,6 +122,7 @@ private final class BundleToken {
 }
 
 fileprivate extension Font {
+#if os(iOS) || os(tvOS) || os(watchOS)
   static func mappedFont(_ name: String, textStyle: TextStyle) -> Font {
     let fontSize = UIFont.preferredFont(forTextStyle: self.mapToUIFontTextStyle(textStyle)).pointSize
     return Font.custom(name, size: fontSize, relativeTo: textStyle)
@@ -156,6 +157,42 @@ fileprivate extension Font {
       fatalError("Missing a TextStyle mapping")
     }
   }
+#elseif os(OSX)
+  static func mappedFont(_ name: String, textStyle: TextStyle) -> Font {
+    let fontSize = NSFont.preferredFont(forTextStyle: mapToNSFontTextStyle(textStyle)).pointSize
+    return Font.custom(name, size: fontSize, relativeTo: textStyle)
+  }
+
+  // swiftlint:disable:next cyclomatic_complexity
+  static func mapToNSFontTextStyle(_ textStyle: SwiftUI.Font.TextStyle) -> NSFont.TextStyle {
+    switch textStyle {
+    case .largeTitle:
+      return .largeTitle
+    case .title:
+      return .title1
+    case .title2:
+      return .title2
+    case .title3:
+      return .title3
+    case .headline:
+      return .headline
+    case .subheadline:
+      return .subheadline
+    case .callout:
+      return .callout
+    case .body:
+      return .body
+    case .caption:
+      return .caption1
+    case .caption2:
+      return .caption2
+    case .footnote:
+      return .footnote
+    @unknown default:
+      return .body
+    }
+  }
+#endif
 }
 
 // swiftlint:enable convenience_type

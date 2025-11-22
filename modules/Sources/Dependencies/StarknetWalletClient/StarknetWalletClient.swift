@@ -62,31 +62,6 @@ public struct StarknetWalletClient: Sendable {
     /// Handy network presets.
     public var mainnet: StarknetNetwork
     public var sepolia: StarknetNetwork
-    
-    public init(
-        deriveAccount: @escaping @Sendable (
-            _ mnemonic: String,
-            _ passphrase: String,
-            _ derivationPath: String,
-            _ classHashHex: String,
-            _ saltHex: String?
-        ) throws -> StarknetAccountData,
-        balance: @escaping @Sendable (_ account: StarknetAccountData, _ network: StarknetNetwork) async throws -> Felt,
-        transfer: @escaping @Sendable (
-            _ account: StarknetAccountData,
-            _ toAddressHex: String,
-            _ amountHex: String,
-            _ network: StarknetNetwork
-        ) async throws -> Felt,
-        mainnet: StarknetNetwork,
-        sepolia: StarknetNetwork
-    ) {
-        self.deriveAccount = deriveAccount
-        self.balance = balance
-        self.transfer = transfer
-        self.mainnet = mainnet
-        self.sepolia = sepolia
-    }
 }
 
 extension StarknetWalletClient {
@@ -169,4 +144,8 @@ extension StarknetWalletClient {
         mainnet: .mainnet,
         sepolia: .sepolia
     )
+}
+
+extension StarknetWalletClient: TestDependencyKey {
+    public static let previewValue = testValue
 }

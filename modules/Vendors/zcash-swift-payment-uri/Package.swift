@@ -1,4 +1,4 @@
-// swift-tools-version: 5.8
+// swift-tools-version: 5.9
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -6,7 +6,7 @@ import PackageDescription
 let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/pointfreeco/swift-parsing", from: "0.13.0"),
     .package(url: "https://github.com/pointfreeco/swift-case-paths", exact: Version(stringLiteral: "1.0.0")),
-    .package(path: "../BigDecimal"),
+    .package(path: "../BigDecimalStub"),
     .package(url: "https://github.com/attaswift/BigInt.git", from: "5.3.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.0.0")
 ]
@@ -18,7 +18,7 @@ let targets: [Target] = [
         name: "ZcashPaymentURI",
         dependencies: [
             .product(name: "Parsing", package: "swift-parsing"),
-            .product(name: "BigDecimal", package: "BigDecimal"),
+            .product(name: "BigDecimal", package: "BigDecimalStub"),
             .product(name: "BigInt", package: "BigInt"),
             .product(name: "CustomDump", package: "swift-custom-dump")
         ]
@@ -34,7 +34,7 @@ let targets: [Target] = [
 let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/pointfreeco/swift-parsing", from: "0.13.0"),
     .package(url: "https://github.com/pointfreeco/swift-case-paths", exact: Version(stringLiteral: "1.0.0")),
-    .package(path: "../BigDecimal"),
+    .package(path: "../BigDecimalStub"),
     .package(url: "https://github.com/attaswift/BigInt.git", from: "5.3.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.0.0")
 ]
@@ -46,7 +46,7 @@ let targets: [Target] = [
         name: "ZcashPaymentURI",
         dependencies: [
             .product(name: "Parsing", package: "swift-parsing"),
-            .product(name: "BigDecimal", package: "BigDecimal"),
+            .product(name: "BigDecimal", package: "BigDecimalStub"),
         ]
     ),
     .testTarget(
@@ -61,8 +61,8 @@ let targets: [Target] = [
 let package = Package(
     name: "zcash-swift-payment-uri",
     platforms: [
-        .macOS(.v12),
-        .iOS(.v15),
+        .macOS(.v14),
+        .iOS(.v16),
     ],
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.

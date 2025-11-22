@@ -56,8 +56,20 @@ public struct RestoreWalletCoordFlowView: View {
                                 HStack(spacing: 4) {
                                     ForEach(0..<3, id: \.self) { i in
                                         WithPerceptionTracking {
+                                            let idx = j * 3 + i
+                                            let isFocused = focusedField == .field(idx)
+                                            let isInvalid = !store.wordsValidity[idx]
+                                            let fillColor = isFocused
+                                                ? Design.Surfaces.bgPrimary.color(colorScheme)
+                                                : Design.Surfaces.bgSecondary.color(colorScheme)
+                                            let strokeColor = isInvalid
+                                                ? Design.Inputs.ErrorFilled.stroke.color(colorScheme)
+                                                : isFocused
+                                                ? Design.Text.primary.color(colorScheme)
+                                                : Design.Surfaces.bgSecondary.color(colorScheme)
+                                            
                                             HStack(spacing: 0) {
-                                                Text("\(j * 3 + i + 1)")
+                                                Text("\(idx + 1)")
                                                     .zFont(.medium, size: 14, style: Design.Tags.tcCountFg)
                                                     .frame(minWidth: 12)
                                                     .padding(.vertical, 2)
@@ -68,37 +80,26 @@ public struct RestoreWalletCoordFlowView: View {
                                                     }
                                                     .padding(.trailing, 4)
                                                 
-                                                TextField("", text: $store.words[j * 3 + i])
+                                                TextField("", text: $store.words[idx])
                                                     .zFont(size: 16, style: Design.Text.primary)
                                                     .disableAutocorrection(true)
                                                     .textInputAutocapitalization(.never)
-                                                    .focused($focusedField, equals: .field((j * 3 + i)))
+                                                    .focused($focusedField, equals: .field(idx))
                                                     .keyboardType(.alphabet)
                                                     .submitLabel(.next)
                                                     .onSubmit {
-                                                        focusedField = ((j * 3 + i) < 23)
-                                                        ? .field((j * 3 + i) + 1)
+                                                        focusedField = (idx < 23)
+                                                        ? .field(idx + 1)
                                                         : .field(0)
                                                     }
                                             }
                                             .padding(6)
                                             .background {
                                                 RoundedRectangle(cornerRadius: Design.Radius._xl)
-                                                    .fill(
-                                                        focusedField == .field(j * 3 + i)
-                                                        ? Design.Surfaces.bgPrimary.color(colorScheme)
-                                                        : Design.Surfaces.bgSecondary.color(colorScheme)
-                                                    )
+                                                    .fill(fillColor)
                                                     .background {
                                                         RoundedRectangle(cornerRadius: Design.Radius._xl)
-                                                            .stroke(
-                                                                !store.wordsValidity[j * 3 + i]
-                                                                ? Design.Inputs.ErrorFilled.stroke.color(colorScheme)
-                                                                : focusedField == .field(j * 3 + i)
-                                                                ? Design.Text.primary.color(colorScheme)
-                                                                : Design.Surfaces.bgSecondary.color(colorScheme),
-                                                                lineWidth: 2
-                                                            )
+                                                            .stroke(strokeColor, lineWidth: 2)
                                                     }
                                             }
                                             .padding(2)

@@ -22,13 +22,22 @@ import AddressBookClient
 import WalletStorage
 import UserMetadataProvider
 import UserPreferencesStorage
-import BigDecimal
 import Pasteboard
 import UIComponents
 import Generated
 
 @Reducer
 public struct SwapAndPay {
+    private static func plainDecimalString(_ number: NSDecimalNumber) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        formatter.minimumFractionDigits = 0
+        formatter.usesGroupingSeparator = false
+        formatter.roundingMode = .down
+        return formatter.string(from: number) ?? number.stringValue
+    }
+
     @ObservableState
     public struct State {
         public var SwapAssetsCancelId = UUID()
@@ -629,16 +638,13 @@ public struct SwapAndPay {
                     .multiplying(by: NSDecimalNumber(value: Zatoshi.Constants.oneZecInZatoshi)).int64Value
                 var amountString = String(zecAmountInt)
                 if !state.isSwapExperienceEnabled {
-                    var bigTokenAmountDecimal = BigDecimal(tokenAmountDecimal)
+                    var tokenAmount = tokenAmountDecimal
                     if let tokenAmountUsdDecimal = numberFormatter.number(state.secondaryLabelTo)?.decimalValue, state.isInputInUsd {
-                        bigTokenAmountDecimal = BigDecimal(tokenAmountUsdDecimal)
+                        tokenAmount = tokenAmountUsdDecimal
                     }
-                    let pow10 = BigDecimal(pow(10.0, Double(toAsset.decimals)))
-                    let bigTokenAmount = bigTokenAmountDecimal * pow10
-                    amountString = bigTokenAmount.asString(.plain)
-                    if let first = amountString.split(separator: ".").first {
-                        amountString = String(first)
-                    }
+                    let pow10 = NSDecimalNumber(mantissa: 1, exponent: Int16(toAsset.decimals), isNegative: false)
+                    let scaled = NSDecimalNumber(decimal: tokenAmount).multiplying(by: pow10)
+                    amountString = Self.plainDecimalString(scaled)
                 }
                 state.isQuoteRequestInFlight = true
                 state.quoteRequestedTime = Date().timeIntervalSince1970
