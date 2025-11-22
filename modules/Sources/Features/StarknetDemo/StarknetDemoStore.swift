@@ -37,6 +37,7 @@ public struct StarknetDemo {
         case balanceTapped
         case balanceResponse(TaskResult<Felt>)
         case clearError
+        case accountSwitcherTapped
     }
     
     @Dependency(\.starknetWalletClient) var starknetWalletClient
@@ -47,6 +48,9 @@ public struct StarknetDemo {
         
         Reduce { state, action in
             switch action {
+            case .accountSwitcherTapped:
+                return .none
+                
             case .onAppear:
                 if state.mnemonic.isEmpty, let stored = try? walletStorage.exportWallet() {
                     state.mnemonic = stored.seedPhrase.value()

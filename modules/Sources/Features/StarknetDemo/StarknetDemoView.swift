@@ -13,6 +13,7 @@ import UIKit
 
 public struct StarknetDemoView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
     @Perception.Bindable var store: StoreOf<StarknetDemo>
     
     public init(store: StoreOf<StarknetDemo>) {
@@ -23,6 +24,10 @@ public struct StarknetDemoView: View {
         WithPerceptionTracking {
             ScrollView {
                 VStack(spacing: 0) {
+                    topBar
+                        .padding(.top, 12)
+                        .screenHorizontalPadding()
+                    
                     header
                         .screenHorizontalPadding()
                         .padding(.top, 4)
@@ -49,8 +54,7 @@ public struct StarknetDemoView: View {
                 }
             }
             .applyScreenBackground()
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationTitle("Starknet")
+            .navigationBarHidden(true)
             .onChange(of: store.network) { _ in
                 store.send(.balanceTapped)
             }
@@ -61,6 +65,43 @@ public struct StarknetDemoView: View {
     }
     
     // MARK: - Sections
+    private var topBar: some View {
+        HStack {
+            Button {
+                store.send(.accountSwitcherTapped)
+            } label: {
+                HStack(spacing: 8) {
+                    Asset.Assets.Icons.zashiLogoSq.image
+                        .resizable()
+                        .frame(width: 22, height: 22)
+                        .clipShape(Circle())
+                    Text("zashi")
+                        .zFont(.semiBold, size: 16, style: Design.Text.primary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Design.Text.secondary.color(colorScheme))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                        .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 4)
+                }
+            }
+            
+            Spacer()
+            
+            HStack(spacing: 12) {
+                CapsuleIconButton(image: Asset.Assets.eyeOn.image) {
+                    // placeholder for hide balances toggle
+                }
+                CapsuleIconButton(image: Image(systemName: "gearshape")) {
+                    // placeholder for settings
+                }
+            }
+        }
+    }
     
     private var header: some View {
         HStack(spacing: 10) {
@@ -209,6 +250,27 @@ public struct StarknetDemoView: View {
     }
     
     // MARK: - Helpers
+    private struct CapsuleIconButton: View {
+        let image: Image
+        let action: () -> Void
+        
+        var body: some View {
+            Button(action: action) {
+                image
+                    .resizable()
+                    .renderingMode(.template)
+                    .foregroundStyle(Design.Text.primary.color(.light))
+                    .frame(width: 18, height: 18)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(Design.Surfaces.bgPrimary.color(.light))
+                            .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 4)
+                    }
+            }
+        }
+    }
     
     private func homeButton(_ title: String, icon: Image, action: @escaping () -> Void) -> some View {
         Button(action: action) {

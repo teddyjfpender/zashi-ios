@@ -1245,6 +1245,7 @@ let package = Package(
         .target(
             name: "StarknetDemo",
             dependencies: [
+                "Generated",
                 "Models",
                 "WalletStorage",
                 "StarknetWalletClient",

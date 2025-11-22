@@ -27,6 +27,7 @@ extension Root {
                 // MARK: - Accounts
 
             case .home(.walletAccountTapped(let walletAccount)):
+                state.path = nil
                 guard state.selectedWalletAccount != walletAccount else {
                     return .none
                 }
@@ -146,6 +147,10 @@ extension Root {
                     state.transactionsCoordFlowState.transactionDetailsState.transaction = state.transactions[index]
                 }
                 state.path = .transactionsCoordFlow
+                return .none
+
+            case .starknetDemo(.accountSwitcherTapped):
+                state.homeState.accountSwitchRequest = true
                 return .none
 
             case .home(.seeAllTransactionsTapped):

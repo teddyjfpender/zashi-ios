@@ -26,6 +26,7 @@ import TorSetup
 public struct RootView: View {
     @Environment(\.scenePhase) var scenePhase
     @State var covered = false
+    @State private var accountSwitchSheetHeight: CGFloat = .zero
     
     @Perception.Bindable var store: StoreOf<Root>
     let tokenName: String
@@ -55,6 +56,160 @@ public struct RootView: View {
     }
 }
 
+// MARK: - Account Switcher Sheet (reused for Starknet)
+
+private struct AccountSwitchSheetView: View {
+    @Environment(\.colorScheme) var colorScheme
+    @Perception.Bindable var store: StoreOf<Home>
+    @Binding var sheetHeight: CGFloat
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L10n.Keystone.Drawer.title)
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+                .padding(.top, 32)
+                .padding(.bottom, 24)
+                .padding(.horizontal, 20)
+            
+            ForEach(store.walletAccounts, id: \.self) { walletAccount in
+                walletAccountRow(
+                    icon: walletAccount.vendor.icon(),
+                    title: walletAccount.vendor.name(),
+                    address: walletAccount.unifiedAddress ?? L10n.Receive.Error.cantExtractUnifiedAddress,
+                    selected: store.selectedWalletAccount == walletAccount
+                ) {
+                    store.send(.walletAccountTapped(walletAccount))
+                }
+            }
+            
+            if store.featureFlags.starknet, let starknet = store.starknetAccount {
+                walletAccountRow(
+                    icon: Asset.Assets.Icons.zashiLogoSq.image,
+                    title: "Starknet",
+                    address: shortHex(starknet.addressHex),
+                    selected: false
+                ) {
+                    store.send(.starknetTapped)
+                }
+            }
+            
+            if store.walletAccounts.count == 1 {
+                addKeystoneBanner()
+                    .padding(.top, 8)
+                    .onTapGesture {
+                        store.send(.keystoneBannerTapped)
+                    }
+                
+                ZashiButton(
+                    L10n.Keystone.connect,
+                    type: .secondary
+                ) {
+                    store.send(.addKeystoneHWWalletTapped)
+                }
+                .padding(.top, 32)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+            } else {
+                Color.clear
+                    .frame(height: 1)
+                    .padding(.bottom, 23)
+            }
+        }
+        .padding(.horizontal, 4)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .task {
+                        sheetHeight = proxy.size.height
+                    }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func walletAccountRow(
+        icon: Image,
+        title: String,
+        address: String,
+        selected: Bool = false,
+        action: (() -> Void)? = nil
+    ) -> some View {
+        Button {
+            action?()
+        } label: {
+            HStack(spacing: 0) {
+                icon
+                    .resizable()
+                    .frame(width: 24, height: 24)
+                    .padding(8)
+                    .background {
+                        Circle()
+                            .fill(Design.Surfaces.bgAlt.color(colorScheme))
+                    }
+                    .padding(.trailing, 12)
+                
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                        .zFont(.semiBold, size: 16, style: Design.Text.primary)
+                    
+                    Text(address.zip316)
+                        .zFont(addressFont: true, size: 12, style: Design.Text.tertiary)
+                }
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: Design.Radius._2xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func addKeystoneBanner() -> some View {
+        HStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                Asset.Assets.Partners.keystoneLogo.image
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                    .padding(4)
+                    .background {
+                        Circle()
+                            .fill(Design.Surfaces.bgAlt.color(colorScheme))
+                    }
+                    .padding(.trailing, 12)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Keystone.Drawer.Banner.title)
+                        .zFont(.semiBold, size: 16, style: Design.Text.primary)
+                    Text(L10n.Keystone.Drawer.Banner.desc)
+                        .zFont(size: 14, style: Design.Text.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .background {
+            RoundedRectangle(cornerRadius: Design.Radius._2xl)
+                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+        }
+    }
+    
+    private func shortHex(_ value: String) -> String {
+        let lower = value.lowercased()
+        guard lower.count > 12 else { return lower }
+        let prefix = lower.prefix(6)
+        let suffix = lower.suffix(4)
+        return "\(prefix)…\(suffix)"
+    }
+}
+
 private struct FeatureFlagWrapper: Identifiable, Equatable, Comparable {
     let name: FeatureFlag
     let isEnabled: Bool
@@ -70,6 +225,10 @@ private struct FeatureFlagWrapper: Identifiable, Equatable, Comparable {
 }
 
 private extension RootView {
+    private var homeStore: StoreOf<Home> {
+        store.scope(state: \.homeState, action: \.home)
+    }
+    
     @ViewBuilder func switchOverDestination() -> some View {
         WithPerceptionTracking {
             Group {
@@ -117,133 +276,7 @@ private extension RootView {
                     }
 
                 case .home:
-                    NavigationView {
-                        HomeView(
-                            store: store.scope(
-                                state: \.homeState,
-                                action: \.home
-                            ),
-                            tokenName: tokenName
-                        )
-                        .navigationLinkEmpty(isActive: store.bindingFor(.settings)) {
-                            SettingsView(
-                                store:
-                                    store.scope(
-                                        state: \.settingsState,
-                                        action: \.settings)
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.receive)) {
-                            ReceiveView(
-                                store:
-                                    store.scope(
-                                        state: \.receiveState,
-                                        action: \.receive),
-                                networkType: networkType,
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.requestZecCoordFlow)) {
-                            RequestZecCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.requestZecCoordFlowState,
-                                        action: \.requestZecCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.sendCoordFlow)) {
-                            SendCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.sendCoordFlowState,
-                                        action: \.sendCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.scanCoordFlow)) {
-                            ScanCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.scanCoordFlowState,
-                                        action: \.scanCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.addKeystoneHWWalletCoordFlow)) {
-                            AddKeystoneHWWalletCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.addKeystoneHWWalletCoordFlowState,
-                                        action: \.addKeystoneHWWalletCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.transactionsCoordFlow)) {
-                            TransactionsCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.transactionsCoordFlowState,
-                                        action: \.transactionsCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.walletBackup)) {
-                            WalletBackupCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.walletBackupCoordFlowState,
-                                        action: \.walletBackupCoordFlow)
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.currencyConversionSetup)) {
-                            CurrencyConversionSetupView(
-                                store:
-                                    store.scope(
-                                        state: \.currencyConversionSetupState,
-                                        action: \.currencyConversionSetup)
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.torSetup)) {
-                            TorSetupView(
-                                store:
-                                    store.scope(
-                                        state: \.torSetupState,
-                                        action: \.torSetup)
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.swapAndPayCoordFlow)) {
-                            SwapAndPayCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.swapAndPayCoordFlowState,
-                                        action: \.swapAndPayCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                        .navigationLinkEmpty(isActive: store.bindingFor(.starknetDemo)) {
-                            StarknetDemoView(
-                                store:
-                                    store.scope(
-                                        state: \.starknetDemoState,
-                                        action: \.starknetDemo
-                                    )
-                            )
-                        }
-                        .popover(isPresented: $store.signWithKeystoneCoordFlowBinding) {
-                            SignWithKeystoneCoordFlowView(
-                                store:
-                                    store.scope(
-                                        state: \.signWithKeystoneCoordFlowState,
-                                        action: \.signWithKeystoneCoordFlow),
-                                tokenName: tokenName
-                            )
-                        }
-                    }
-                    .navigationViewStyle(.stack)
-                    .overlayedWithSplash(store.splashAppeared) {
-                        store.send(.splashRemovalRequested)
-                    }
+                    homeNavigationView
 
                 case .onboarding:
                     NavigationView {
@@ -413,6 +446,146 @@ private extension RootView {
             )
         }
         .navigationBarTitle(L10n.Root.Debug.navigationTitle)
+    }
+    
+    @ViewBuilder
+    private var homeNavigationView: some View {
+        NavigationView {
+            HomeView(
+                store: homeStore,
+                tokenName: tokenName
+            )
+            .navigationLinkEmpty(isActive: store.bindingFor(.settings)) {
+                SettingsView(
+                    store:
+                        store.scope(
+                            state: \.settingsState,
+                            action: \.settings)
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.receive)) {
+                ReceiveView(
+                    store:
+                        store.scope(
+                            state: \.receiveState,
+                            action: \.receive),
+                    networkType: networkType,
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.requestZecCoordFlow)) {
+                RequestZecCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.requestZecCoordFlowState,
+                            action: \.requestZecCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.sendCoordFlow)) {
+                SendCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.sendCoordFlowState,
+                            action: \.sendCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.scanCoordFlow)) {
+                ScanCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.scanCoordFlowState,
+                            action: \.scanCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.addKeystoneHWWalletCoordFlow)) {
+                AddKeystoneHWWalletCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.addKeystoneHWWalletCoordFlowState,
+                            action: \.addKeystoneHWWalletCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.transactionsCoordFlow)) {
+                TransactionsCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.transactionsCoordFlowState,
+                            action: \.transactionsCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.walletBackup)) {
+                WalletBackupCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.walletBackupCoordFlowState,
+                            action: \.walletBackupCoordFlow)
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.currencyConversionSetup)) {
+                CurrencyConversionSetupView(
+                    store:
+                        store.scope(
+                            state: \.currencyConversionSetupState,
+                            action: \.currencyConversionSetup)
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.torSetup)) {
+                TorSetupView(
+                    store:
+                        store.scope(
+                            state: \.torSetupState,
+                            action: \.torSetup)
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.swapAndPayCoordFlow)) {
+                SwapAndPayCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.swapAndPayCoordFlowState,
+                            action: \.swapAndPayCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .navigationLinkEmpty(isActive: store.bindingFor(.starknetDemo)) {
+                StarknetDemoView(
+                    store:
+                        store.scope(
+                            state: \.starknetDemoState,
+                            action: \.starknetDemo
+                        )
+                )
+            }
+            .popover(isPresented: $store.signWithKeystoneCoordFlowBinding) {
+                SignWithKeystoneCoordFlowView(
+                    store:
+                        store.scope(
+                            state: \.signWithKeystoneCoordFlowState,
+                            action: \.signWithKeystoneCoordFlow),
+                    tokenName: tokenName
+                )
+            }
+            .zashiSheet(
+                isPresented: Binding(
+                    get: { store.homeState.accountSwitchRequest },
+                    set: { _ in store.send(.home(.accountSwitchTapped)) }
+                )
+            ) {
+                AccountSwitchSheetView(
+                    store: homeStore,
+                    sheetHeight: $accountSwitchSheetHeight
+                )
+                .applyScreenBackground()
+            }
+        }
+        .navigationViewStyle(.stack)
+        .overlayedWithSplash(store.splashAppeared) {
+            store.send(.splashRemovalRequested)
+        }
     }
 }
 
