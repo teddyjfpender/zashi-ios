@@ -3,6 +3,7 @@ import Foundation
 @preconcurrency import Starknet
 import StarknetWalletClient
 import WalletStorage
+import BigInt
 
 @Reducer
 public struct StarknetDemo {
@@ -24,6 +25,11 @@ public struct StarknetDemo {
         public var balanceHex: String = "—"
         public var ethBalanceHex: String = "—"
         public var lastDeployTx: String?
+        public var lastTransferTx: String?
+        public var transferTo: String = ""
+        public var transferAmount: String = ""
+        public var isTransferring = false
+        public var showTransferSheet = false
         public var isLoading = false
         public var isDeriving = false
         public var isDeploying = false
@@ -32,15 +38,21 @@ public struct StarknetDemo {
         public init() { }
     }
 
-    public enum Action: BindableAction, Equatable {
+    public enum Action: Equatable {
         case onAppear
-        case binding(BindingAction<State>)
+        case setNetwork(State.Network)
+        case setTransferTo(String)
+        case setTransferAmount(String)
+        case setShowTransferSheet(Bool)
         case deriveTapped
         case deriveResponse(Result<StarknetAccountData, String>)
         case balanceTapped
         case balanceResponse(Result<(strk: String, eth: String), String>)
         case deployTapped
         case deployResponse(Result<String, String>)
+        case transferTapped
+        case transferSubmitted
+        case transferResponse(Result<String, String>)
         case clearError
         case accountSwitcherTapped
 
@@ -50,10 +62,18 @@ public struct StarknetDemo {
                  (.deriveTapped, .deriveTapped),
                  (.balanceTapped, .balanceTapped),
                  (.deployTapped, .deployTapped),
+                 (.transferTapped, .transferTapped),
+                 (.transferSubmitted, .transferSubmitted),
                  (.clearError, .clearError),
                  (.accountSwitcherTapped, .accountSwitcherTapped):
                 return true
-            case (.binding(let a), .binding(let b)):
+            case (.setNetwork(let a), .setNetwork(let b)):
+                return a == b
+            case (.setTransferTo(let a), .setTransferTo(let b)):
+                return a == b
+            case (.setTransferAmount(let a), .setTransferAmount(let b)):
+                return a == b
+            case (.setShowTransferSheet(let a), .setShowTransferSheet(let b)):
                 return a == b
             case (.deriveResponse(let a), .deriveResponse(let b)):
                 return a == b
@@ -68,6 +88,15 @@ public struct StarknetDemo {
                 }
             case (.deployResponse(let a), .deployResponse(let b)):
                 return a == b
+            case (.transferResponse(let a), .transferResponse(let b)):
+                switch (a, b) {
+                case (.success(let l), .success(let r)):
+                    return l == r
+                case (.failure(let l), .failure(let r)):
+                    return l == r
+                default:
+                    return false
+                }
             default:
                 return false
             }
@@ -78,11 +107,25 @@ public struct StarknetDemo {
     @Dependency(\.walletStorage) var walletStorage
     
     public var body: some Reducer<State, Action> {
-        BindingReducer()
-        
         Reduce { state, action in
             switch action {
             case .accountSwitcherTapped:
+                return .none
+
+            case .setNetwork(let net):
+                state.network = net
+                return .send(.balanceTapped)
+
+            case .setTransferTo(let to):
+                state.transferTo = to
+                return .none
+
+            case .setTransferAmount(let amt):
+                state.transferAmount = amt
+                return .none
+
+            case .setShowTransferSheet(let value):
+                state.showTransferSheet = value
                 return .none
                 
             case .onAppear:
@@ -103,9 +146,6 @@ public struct StarknetDemo {
 
                 return deriveEffect(state: &state)
 
-            case .binding:
-                return .none
-                
             case .deriveTapped:
                 state.error = nil
                 return deriveEffect(state: &state)
@@ -178,6 +218,57 @@ public struct StarknetDemo {
                 state.error = "Deploy failed: \(error)"
                 return .none
 
+            case .transferTapped:
+                state.showTransferSheet = true
+                state.error = nil
+                return .none
+
+            case .transferSubmitted:
+                guard let account = state.derivedAccount else {
+                    state.error = "No account available"
+                    return .none
+                }
+                let to = state.transferTo.trimmingCharacters(in: .whitespacesAndNewlines)
+                let amountStr = state.transferAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !to.isEmpty else {
+                    state.error = "Missing destination address"
+                    return .none
+                }
+                guard let amountDecimal = Decimal(string: amountStr), amountDecimal > 0 else {
+                    state.error = "Invalid amount"
+                    return .none
+                }
+                state.isTransferring = true
+                state.error = nil
+                state.lastTransferTx = nil
+                let network = state.network == .mainnet ? starknetWalletClient.mainnet : starknetWalletClient.sepolia
+                let scaled = (amountDecimal as NSDecimalNumber).multiplying(byPowerOf10: 18)
+                guard let amountBig = BigUInt(scaled.stringValue) else {
+                    state.error = "Unable to scale amount"
+                    state.isTransferring = false
+                    return .none
+                }
+                let amountHex = "0x" + String(amountBig, radix: 16)
+                return .run { send in
+                    do {
+                        let hash = try await starknetWalletClient.transfer(account, to, amountHex, network)
+                        await send(.transferResponse(.success(hash.toHex())))
+                    } catch {
+                        await send(.transferResponse(.failure(error.localizedDescription)))
+                    }
+                }
+
+            case .transferResponse(.success(let txHash)):
+                state.isTransferring = false
+                state.lastTransferTx = txHash
+                state.showTransferSheet = false
+                return .send(.balanceTapped)
+
+            case .transferResponse(.failure(let error)):
+                state.isTransferring = false
+                state.error = "Transfer failed: \(error)"
+                return .none
+            
             case .clearError:
                 state.isDeriving = false
                 state.isLoading = false
@@ -225,6 +316,6 @@ private extension StarknetDemo {
                 await send(.deriveResponse(.failure(error.localizedDescription)))
             }
         }
-        .cancellable(id: "starknet-derive", cancelInFlight: true)
+                .cancellable(id: "starknet-derive", cancelInFlight: true)
     }
 }

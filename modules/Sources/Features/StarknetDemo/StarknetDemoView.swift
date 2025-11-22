@@ -163,13 +163,17 @@ public struct StarknetDemoView: View {
             
             Spacer(minLength: 8)
             
-            homeButton(L10n.HomeScreen.more, icon: Asset.Assets.Icons.dotsMenu.image) {
-                store.send(.deriveTapped)
+            homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTransferring, disabled: store.isTransferring || store.derivedAccount == nil) {
+                store.send(.transferTapped)
             }
         }
         .zFont(.medium, size: 12, style: Design.Text.primary)
         .zashiSheet(isPresented: $showReceiveSheet) {
             receiveSheet
+                .applyScreenBackground()
+        }
+        .zashiSheet(isPresented: Binding(get: { store.showTransferSheet }, set: { store.send(.setShowTransferSheet($0)) })) {
+            transferSheet
                 .applyScreenBackground()
         }
     }
@@ -225,7 +229,13 @@ public struct StarknetDemoView: View {
     }
     
     private var networkPicker: some View {
-        Picker("Network", selection: $store.network) {
+        Picker(
+            "Network",
+            selection: Binding(
+                get: { store.network },
+                set: { store.send(.setNetwork($0)) }
+            )
+        ) {
             ForEach(StarknetDemo.State.Network.allCases, id: \.self) { net in
                 Text(net.rawValue.capitalized).tag(net)
             }
@@ -388,6 +398,75 @@ public struct StarknetDemoView: View {
 #if canImport(UIKit)
         UIPasteboard.general.string = address
 #endif
+    }
+
+    private var transferSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+            
+            Text("Send STRK")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Recipient")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "0x…",
+                    text: Binding(
+                        get: { store.transferTo },
+                        set: { store.send(.setTransferTo($0)) }
+                    )
+                )
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .padding(12)
+                    .background {
+                        RoundedRectangle(cornerRadius: Design.Radius._xl)
+                            .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                    }
+                
+                Text("Amount (STRK)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "0.0",
+                    text: Binding(
+                        get: { store.transferAmount },
+                        set: { store.send(.setTransferAmount($0)) }
+                    )
+                )
+                    .keyboardType(.decimalPad)
+                    .padding(12)
+                    .background {
+                        RoundedRectangle(cornerRadius: Design.Radius._xl)
+                            .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                    }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            if let tx = store.lastTransferTx {
+                infoRow(title: "Last transfer tx", value: shorten(tx))
+            }
+            if store.isTransferring {
+                infoRow(title: "Status", value: "Submitting…")
+            }
+            
+            ZashiButton(
+                store.isTransferring ? "Sending…" : "Send",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isTransferring ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                store.send(.transferSubmitted)
+            }
+            .disabled(store.isTransferring || store.transferTo.isEmpty || store.transferAmount.isEmpty)
+            
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
     }
     
     private var receiveSheet: some View {

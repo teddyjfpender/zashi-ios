@@ -182,19 +182,52 @@ extension StarknetWalletClient {
             )
         },
         transfer: { account, toAddressHex, amountHex, network in
-            let wallet = try StarknetWallet(
-                privateKeyHex: account.privateKeyHex,
-                accountAddressHex: account.addressHex,
-                network: network
-            )
-            guard let toFelt = Felt(fromHex: toAddressHex) else {
-                throw StarknetWalletClientError.invalidHex(toAddressHex)
+            let rpcURL: URL = network.name.lowercased().contains("sepolia")
+                ? URL(string: "https://starknet-sepolia.g.alchemy.com/starknet/version/rpc/v0_9/B-Gw-B-hV805x00WY6hXRJc3OMqU-zxQ")!
+                : network.rpcURL
+
+            guard
+                let addressFelt = Felt(fromHex: account.addressHex),
+                let pkFelt = Felt(fromHex: account.privateKeyHex),
+                let toFelt = Felt(fromHex: toAddressHex)
+            else {
+                throw StarknetWalletClientError.invalidHex("transfer inputs")
             }
-            guard let amount = Felt(fromHex: amountHex) else {
+
+            let provider = StarknetProvider(url: rpcURL)
+            let signer = StarkCurveSigner(privateKey: pkFelt)!
+            let acc = StarknetAccount(
+                address: addressFelt,
+                signer: signer,
+                provider: provider,
+                chainId: network.chainId,
+                cairoVersion: .one
+            )
+
+            // Amount as uint256 (low, high)
+            let cleaned = amountHex.replacingOccurrences(of: "0x", with: "")
+            guard let amountBig = BigUInt(cleaned, radix: 16) else {
                 throw StarknetWalletClientError.invalidHex(amountHex)
             }
-            let starkAddress = StarkAddress(felt: toFelt)
-            return try await wallet.transferSTRK(to: starkAddress, amount: amount)
+            let divisor = BigUInt(1) << 128
+            let (high, low) = amountBig.quotientAndRemainder(dividingBy: divisor)
+            guard
+                let lowFelt = Felt(fromHex: "0x" + String(low, radix: 16)),
+                let highFelt = Felt(fromHex: "0x" + String(high, radix: 16))
+            else {
+                throw StarknetWalletClientError.invalidHex("amount split")
+            }
+
+            let strkToken = Felt(fromHex: "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d")!
+            let call = StarknetCall(
+                contractAddress: strkToken,
+                entrypoint: starknetSelector(from: "transfer"),
+                calldata: [toFelt, lowFelt, highFelt]
+            )
+
+            let request = try await acc.executeV3(calls: [call], params: StarknetOptionalInvokeParamsV3())
+            let response: StarknetInvokeTransactionResponse = try await provider.send(request: request)
+            return response.transactionHash
         },
         deployAccount: { account, network in
             let rpcURL: URL = network.name.lowercased().contains("sepolia")
