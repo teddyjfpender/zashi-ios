@@ -1310,6 +1310,14 @@ let package = Package(
             ],
             path: "Vendors/Ghost/wallet-sdk/Tests/WalletSDKTests"
         ),
+        .executableTarget(
+            name: "StarknetDeployCLI",
+            dependencies: [
+                "GhostWalletSDK",
+                .product(name: "Starknet", package: "starknet.swift")
+            ],
+            path: "Vendors/Ghost/wallet-sdk/Sources/StarknetDeployCLI"
+        ),
         .target(
             name: "StarknetWalletClient",
             dependencies: [

@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:zashi-ios}/modules",
+            "name": "Debug StarknetDeployCLI (modules)",
+            "target": "StarknetDeployCLI",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug StarknetDeployCLI (modules)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:zashi-ios}/modules",
+            "name": "Release StarknetDeployCLI (modules)",
+            "target": "StarknetDeployCLI",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release StarknetDeployCLI (modules)"
+        }
+    ]
+}
