@@ -105,26 +105,7 @@ public struct StarknetDemoView: View {
     }
     
     private var header: some View {
-        HStack(spacing: 10) {
-            Asset.Assets.Icons.zashiLogoSq.image
-                .resizable()
-                .frame(width: 32, height: 32)
-                .clipShape(Circle())
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Starknet")
-                    .zFont(.semiBold, size: 20, style: Design.Text.primary)
-                if let account = store.derivedAccount {
-                    Text(shorten(account.addressHex))
-                        .zFont(.medium, addressFont: true, size: 14, style: Design.Text.secondary)
-                } else {
-                    Text("Deriving account…")
-                        .zFont(.medium, size: 14, style: Design.Text.secondary)
-                }
-            }
-            
-            Spacer()
-        }
+        EmptyView()
     }
     
     private var balanceSection: some View {
