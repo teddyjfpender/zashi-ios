@@ -1,7 +1,7 @@
 import Foundation
 import ComposableArchitecture
 @preconcurrency import Starknet
-import GhostWalletSDK
+@preconcurrency import GhostWalletSDK
 
 public enum StarknetWalletClientError: Error, Equatable {
     case invalidHex(String)
@@ -60,8 +60,8 @@ public struct StarknetWalletClient: Sendable {
     ) async throws -> Felt
     
     /// Handy network presets.
-    public var mainnet: StarknetNetwork
-    public var sepolia: StarknetNetwork
+    public var mainnet: StarknetNetwork = .mainnet
+    public var sepolia: StarknetNetwork = .sepolia
 }
 
 extension StarknetWalletClient {

@@ -7,9 +7,19 @@
 
 import ComposableArchitecture
 import ZcashLightClientKit
+import WalletStorage
+import StarknetWalletClient
 import StarknetDemo
 
 extension Root {
+    private var starknetPath: String { "m/44'/9004'/0'/0/0" }
+    private var ozAccountClassHash: String { "0x05b4b537eaa2399e3aa99c4e2e0208ebd6c71bc1467938cd52c798c601e43564" }
+    
+    private struct StarknetDeps {
+        @Dependency(\.walletStorage) var walletStorage
+        @Dependency(\.starknetWalletClient) var starknetWalletClient
+    }
+    
     public func coordinatorReduce() -> Reduce<Root.State, Root.Action> {
         Reduce { state, action in
             switch action {
@@ -145,6 +155,30 @@ extension Root {
             
             case .home(.starknetTapped):
                 state.starknetDemoState = StarknetDemo.State()
+                // Pre-fill Starknet demo with derived account from existing mnemonic
+                let deps = StarknetDeps()
+                if let stored = try? deps.walletStorage.exportWallet() {
+                    let phrase = stored.seedPhrase.value()
+                    state.starknetDemoState.mnemonic = phrase
+                    state.starknetDemoState.derivationPath = starknetPath
+                    state.starknetDemoState.classHash = ozAccountClassHash
+                    
+                    if state.homeState.starknetAccount == nil {
+                        let account = try? deps.starknetWalletClient.deriveAccount(
+                            phrase,
+                            "",
+                            starknetPath,
+                            ozAccountClassHash,
+                            nil
+                        )
+                        state.homeState.starknetAccount = account
+                    }
+                    
+                    if let account = state.homeState.starknetAccount {
+                        state.starknetDemoState.derivedAccount = account
+                        state.starknetDemoState.balanceHex = "—"
+                    }
+                }
                 state.path = .starknetDemo
                 return .none
                 

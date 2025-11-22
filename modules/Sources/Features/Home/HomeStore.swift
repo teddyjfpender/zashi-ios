@@ -10,16 +10,20 @@ import ReviewRequest
 import TransactionList
 import Scan
 import WalletBalances
+import WalletStorage
 import PartnerKeys
 import UserPreferencesStorage
-import Utils
 import SmartBanner
 import SwapAndPay
+import StarknetWalletClient
 
 @Reducer
 public struct Home {
     private let CancelStateId = UUID()
     private let CancelEventId = UUID()
+    private let StarknetDeriveId = UUID()
+    private let starknetPath = "m/44'/9004'/0'/0/0"
+    private let ozAccountClassHash = "0x05b4b537eaa2399e3aa99c4e2e0208ebd6c71bc1467938cd52c798c601e43564"
 
     @ObservableState
     public struct State: Equatable {
@@ -42,6 +46,7 @@ public struct Home {
         public var transactionListState: TransactionList.State
         @Shared(.inMemory(.walletAccounts)) public var walletAccounts: [WalletAccount] = []
         public var walletBalancesState: WalletBalances.State
+        public var starknetAccount: StarknetAccountData?
 
         public var isSmartWidgetOpen: Bool {
             smartBannerState.isOpen
@@ -108,6 +113,8 @@ public struct Home {
         case presentKeystoneWeb
         case rateTooltipTapped
         case receiveScreenRequested
+        case starknetAccountLoaded(StarknetAccountData)
+        case starknetAccountFailed
         case starknetTapped
         case receiveTapped
         case resolveReviewRequest
@@ -141,6 +148,8 @@ public struct Home {
     @Dependency(\.swapAndPay) var swapAndPay
     @Dependency(\.userStoredPreferences) var userStoredPreferences
     @Dependency(\.zcashSDKEnvironment) var zcashSDKEnvironment
+    @Dependency(\.walletStorage) var walletStorage
+    @Dependency(\.starknetWalletClient) var starknetWalletClient
 
     public init() { }
     
@@ -166,7 +175,7 @@ public struct Home {
                 state.walletBalancesState.migratingDatabase = state.migratingDatabase
                 state.migratingDatabase = false
                 state.isRateEducationEnabled = userStoredPreferences.exchangeRate() == nil
-                return .publisher {
+                let syncStream = Effect.publisher {
                     sdkSynchronizer.eventStream()
                         .throttle(for: .seconds(0.2), scheduler: mainQueue, latest: true)
                         .compactMap {
@@ -177,6 +186,29 @@ public struct Home {
                         }
                 }
                 .cancellable(id: CancelEventId, cancelInFlight: true)
+
+                let starknetDerive: Effect<Home.Action> = {
+                    guard state.featureFlags.starknet else { return .none }
+                    return .run { send in
+                        do {
+                            let storedWallet = try walletStorage.exportWallet()
+                            let phrase = storedWallet.seedPhrase.value()
+                            let account = try starknetWalletClient.deriveAccount(
+                                phrase,
+                                "",
+                                starknetPath,
+                                ozAccountClassHash,
+                                nil
+                            )
+                            await send(.starknetAccountLoaded(account))
+                        } catch {
+                            await send(.starknetAccountFailed)
+                        }
+                    }
+                    .cancellable(id: StarknetDeriveId, cancelInFlight: true)
+                }()
+
+                return .merge(syncStream, starknetDerive)
                 
             case .onDisappear:
                 return .concatenate(
@@ -216,6 +248,7 @@ public struct Home {
             
             case .starknetTapped:
                 state.moreRequest = false
+                state.accountSwitchRequest = false
                 return .none
 
             case .payWithNearTapped:
@@ -352,6 +385,24 @@ public struct Home {
                 
             case .accountSwitchTapped:
                 state.accountSwitchRequest.toggle()
+                if state.featureFlags.starknet {
+                    return .run { send in
+                        do {
+                            let storedWallet = try walletStorage.exportWallet()
+                            let phrase = storedWallet.seedPhrase.value()
+                            let account = try starknetWalletClient.deriveAccount(
+                                phrase,
+                                "",
+                                starknetPath,
+                                ozAccountClassHash,
+                                nil
+                            )
+                            await send(.starknetAccountLoaded(account))
+                        } catch {
+                            await send(.starknetAccountFailed)
+                        }
+                    }
+                }
                 return .none
 
             case .addKeystoneHWWalletTapped:
@@ -372,6 +423,14 @@ public struct Home {
 
             case .walletAccountTapped:
                 state.accountSwitchRequest = false
+                return .none
+
+            case .starknetAccountLoaded(let account):
+                state.starknetAccount = account
+                return .none
+
+            case .starknetAccountFailed:
+                state.starknetAccount = nil
                 return .none
 
                 // Smart Banner

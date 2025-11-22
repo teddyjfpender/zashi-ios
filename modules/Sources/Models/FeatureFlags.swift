@@ -19,7 +19,7 @@ public struct FeatureFlags: Equatable {
         flexa: Bool = true,
         selectText: Bool = true,
         sendingScreen: Bool = true,
-        starknet: Bool = false
+        starknet: Bool = true
     ) {
         self.addUAtoMemo = addUAtoMemo
         self.appLaunchBiometric = appLaunchBiometric

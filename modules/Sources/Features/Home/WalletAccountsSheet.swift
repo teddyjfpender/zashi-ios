@@ -11,6 +11,14 @@ import Generated
 import UIComponents
 
 extension HomeView {
+    fileprivate func shortHex(_ value: String) -> String {
+        let lower = value.lowercased()
+        guard lower.count > 12 else { return lower }
+        let prefix = lower.prefix(6)
+        let suffix = lower.suffix(4)
+        return "\(prefix)…\(suffix)"
+    }
+    
     @ViewBuilder func accountSwitchContent() -> some View {
         WithPerceptionTracking {
             if #available(iOS 16.4, *) {
@@ -48,6 +56,17 @@ extension HomeView {
                     selected: store.selectedWalletAccount == walletAccount
                 ) {
                     store.send(.walletAccountTapped(walletAccount))
+                }
+            }
+            
+            if store.featureFlags.starknet, let starknet = store.starknetAccount {
+                walletAccountView(
+                    icon: Asset.Assets.Icons.zashiLogoSq.image,
+                    title: "Starknet",
+                    address: shortHex(starknet.addressHex),
+                    selected: false
+                ) {
+                    store.send(.starknetTapped)
                 }
             }
             

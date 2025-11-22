@@ -84,6 +84,9 @@ public struct StarknetDemoView: View {
                 }
             }
             .navigationTitle("Starknet Demo")
+            .task {
+                store.send(.onAppear)
+            }
         }
     }
 }

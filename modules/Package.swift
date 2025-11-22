@@ -439,6 +439,7 @@ let package = Package(
                 "PartnerKeys",
                 "ReviewRequest",
                 "Scan",
+                "StarknetWalletClient",
                 "SDKSynchronizer",
                 "Settings",
                 "ShieldingProcessor",
@@ -446,6 +447,7 @@ let package = Package(
                 "SwapAndPay",
                 "TransactionList",
                 "UIComponents",
+                "WalletStorage",
                 "UserPreferencesStorage",
                 "Utils",
                 "WalletBalances",
@@ -709,6 +711,7 @@ let package = Package(
                 "SDKSynchronizer",
                 "Scan",
                 "StarknetDemo",
+                "StarknetWalletClient",
                 "SendConfirmation",
                 "SendFeedback",
                 "SendForm",
@@ -1242,6 +1245,8 @@ let package = Package(
         .target(
             name: "StarknetDemo",
             dependencies: [
+                "Models",
+                "WalletStorage",
                 "StarknetWalletClient",
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
             ],
