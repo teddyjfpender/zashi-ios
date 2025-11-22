@@ -5,7 +5,9 @@
 //  Created by Lukáš Korba on 06-10-2024.
 //
 
+#if canImport(UIKit)
 import ComposableArchitecture
+import Combine
 import UIKit
 
 extension AutolockHandlerClient: DependencyKey {
@@ -18,6 +20,8 @@ extension AutolockHandlerClient: DependencyKey {
             NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)
         }
     )
+    
+    public static let previewValue = liveValue
 }
 
 private extension AutolockHandlerClient {
@@ -32,3 +36,18 @@ private extension AutolockHandlerClient {
         }
     }
 }
+#else
+import Foundation
+import Combine
+import ComposableArchitecture
+
+extension AutolockHandlerClient: DependencyKey {
+    public static let liveValue = Self(
+        value: { _ in },
+        batteryStatePublisher: {
+            NotificationCenter.default.publisher(for: Notification.Name("autolockPlaceholder"))
+        }
+    )
+    public static let previewValue = liveValue
+}
+#endif

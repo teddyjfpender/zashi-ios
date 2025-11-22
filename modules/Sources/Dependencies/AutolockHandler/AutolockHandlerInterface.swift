@@ -1,12 +1,11 @@
-//
-//  AutolockHandlerInterface.swift
-//  Zashi
-//
-//  Created by Lukáš Korba on 06-10-2024.
-//
-
+import Foundation
+import Combine
 import ComposableArchitecture
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 extension DependencyValues {
     public var autolockHandler: AutolockHandlerClient {
@@ -17,6 +16,8 @@ extension DependencyValues {
 
 @DependencyClient
 public struct AutolockHandlerClient {
-    public var value: (Bool) -> Void
-    public var batteryStatePublisher: () -> NotificationCenter.Publisher = { .init(center: .default, name: .AVAssetChapterMetadataGroupsDidChange) }
+    public var value: (Bool) -> Void = { _ in }
+    public var batteryStatePublisher: () -> NotificationCenter.Publisher = {
+        NotificationCenter.default.publisher(for: Notification.Name("autolockPlaceholder"))
+    }
 }

@@ -22,8 +22,10 @@ public struct StarknetDemo {
         public var network: Network = .sepolia
         public var derivedAccount: StarknetAccountData?
         public var balanceHex: String = "—"
+        public var lastDeployTx: String?
         public var isLoading = false
         public var isDeriving = false
+        public var isDeploying = false
         public var error: String?
 
         public init() { }
@@ -36,6 +38,8 @@ public struct StarknetDemo {
         case deriveResponse(TaskResult<StarknetAccountData>)
         case balanceTapped
         case balanceResponse(TaskResult<Felt>)
+        case deployTapped
+        case deployResponse(TaskResult<Felt>)
         case clearError
         case accountSwitcherTapped
     }
@@ -113,6 +117,34 @@ public struct StarknetDemo {
                 state.error = "Balance failed: \(error)"
                 return .none
                 
+            case .deployTapped:
+                guard let account = state.derivedAccount else {
+                    state.error = "No account to deploy"
+                    return .none
+                }
+                state.isDeploying = true
+                state.error = nil
+                state.lastDeployTx = nil
+                let network = state.network == .mainnet ? starknetWalletClient.mainnet : starknetWalletClient.sepolia
+                return .run { send in
+                    do {
+                        let hash = try await starknetWalletClient.deployAccount(account, network)
+                        await send(.deployResponse(.success(hash)))
+                    } catch {
+                        await send(.deployResponse(.failure(error)))
+                    }
+                }
+                
+            case .deployResponse(.success(let txHash)):
+                state.isDeploying = false
+                state.lastDeployTx = txHash.toHex()
+                return .send(.balanceTapped)
+            
+            case .deployResponse(.failure(let error)):
+                state.isDeploying = false
+                state.error = "Deploy failed: \(error)"
+                return .none
+
             case .clearError:
                 state.isDeriving = false
                 state.isLoading = false

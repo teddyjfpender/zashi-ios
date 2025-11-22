@@ -5,6 +5,7 @@
 //  Created by Lukáš Korba on 11.11.2022.
 //
 
+#if canImport(UIKit)
 import AVFoundation
 import ComposableArchitecture
 
@@ -17,7 +18,6 @@ extension CaptureDeviceClient: DependencyKey {
             guard let videoCaptureDevice = AVCaptureDevice.default(for: .video) else {
                 return false
             }
-
             return videoCaptureDevice.hasTorch
         },
         torch: { isTorchOn in
@@ -26,7 +26,11 @@ extension CaptureDeviceClient: DependencyKey {
             if #available(iOS 17, *) {
                 device = AVCaptureDevice.userPreferredCamera
             } else {
-                let deviceDiscoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInUltraWideCamera, .builtInWideAngleCamera, .builtInTrueDepthCamera], mediaType: AVMediaType.video, position: .back)
+                let deviceDiscoverySession = AVCaptureDevice.DiscoverySession(
+                    deviceTypes: [.builtInWideAngleCamera],
+                    mediaType: AVMediaType.video,
+                    position: .back
+                )
                 device = deviceDiscoverySession.devices.first
             }
             guard let device else {
@@ -50,4 +54,18 @@ extension CaptureDeviceClient: DependencyKey {
             }
         }
     )
+    
+    public static let previewValue = liveValue
 }
+#else
+import ComposableArchitecture
+
+extension CaptureDeviceClient: DependencyKey {
+    public static let liveValue = Self(
+        isAuthorized: { false },
+        isTorchAvailable: { false },
+        torch: { _ in throw CaptureDeviceClientError.captureDevice }
+    )
+    public static let previewValue = liveValue
+}
+#endif

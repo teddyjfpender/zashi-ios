@@ -15,6 +15,7 @@ public struct StarknetDemoView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Perception.Bindable var store: StoreOf<StarknetDemo>
+    @State private var showReceiveSheet = false
     
     public init(store: StoreOf<StarknetDemo>) {
         self.store = store
@@ -140,13 +141,13 @@ public struct StarknetDemoView: View {
     private var buttonsRow: some View {
         HStack {
             homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
-                copyAddress()
+                showReceiveSheet = true
             }
             
             Spacer(minLength: 8)
             
-            homeButton(L10n.Tabs.send, icon: Asset.Assets.Icons.sent.image) {
-                store.send(.balanceTapped)
+            homeButton("Deploy", icon: Asset.Assets.Icons.sent.image, isLoading: store.isDeploying, disabled: store.isDeploying || store.derivedAccount == nil) {
+                store.send(.deployTapped)
             }
             
             Spacer(minLength: 8)
@@ -162,6 +163,10 @@ public struct StarknetDemoView: View {
             }
         }
         .zFont(.medium, size: 12, style: Design.Text.primary)
+        .zashiSheet(isPresented: $showReceiveSheet) {
+            receiveSheet
+                .applyScreenBackground()
+        }
     }
     
     private var placeholder: some View {
@@ -189,6 +194,13 @@ public struct StarknetDemoView: View {
             infoRow(title: "Class hash", value: store.classHash)
             infoRow(title: "Address", value: store.derivedAccount?.addressHex ?? "—", monospaced: true)
             infoRow(title: "Public key", value: store.derivedAccount?.publicKeyHex ?? "—", monospaced: true)
+            
+            if let tx = store.lastDeployTx {
+                infoRow(title: "Last deploy tx", value: shorten(tx))
+            }
+            if store.isDeploying {
+                infoRow(title: "Status", value: "Deploying…")
+            }
             
             ZashiButton(
                 store.isDeriving ? "Deriving…" : "Re-derive account",
@@ -272,7 +284,7 @@ public struct StarknetDemoView: View {
         }
     }
     
-    private func homeButton(_ title: String, icon: Image, action: @escaping () -> Void) -> some View {
+    private func homeButton(_ title: String, icon: Image, isLoading: Bool = false, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 icon
@@ -280,7 +292,12 @@ public struct StarknetDemoView: View {
                     .renderingMode(.template)
                     .frame(width: 24, height: 24)
                 
-                Text(title)
+                if isLoading {
+                    ProgressView()
+                        .scaleEffect(0.8)
+                } else {
+                    Text(title)
+                }
             }
             .frame(minWidth: 76, maxWidth: 84, minHeight: 76, maxHeight: 84, alignment: .center)
             .aspectRatio(1, contentMode: .fit)
@@ -296,6 +313,7 @@ public struct StarknetDemoView: View {
             .shadow(color: .black.opacity(0.08), radius: 1.33333, x: 0, y: 1.33333)
             .padding(.bottom, 4)
         }
+        .disabled(disabled || isLoading)
     }
     
     private func shorten(_ hex: String, prefix: Int = 6, suffix: Int = 4) -> String {
@@ -335,6 +353,42 @@ public struct StarknetDemoView: View {
 #if canImport(UIKit)
         UIPasteboard.general.string = address
 #endif
+    }
+    
+    private var receiveSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+            
+            Text("Receive Starknet")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Account address")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                Text(store.derivedAccount?.addressHex ?? "—")
+                    .zFont(.medium, addressFont: true, size: 14, style: Design.Text.primary)
+                    .multilineTextAlignment(.leading)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        RoundedRectangle(cornerRadius: Design.Radius._xl)
+                            .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                    }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            ZashiButton(L10n.Receive.copy, type: .primary) {
+                copyAddress()
+                showReceiveSheet = false
+            }
+            
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
     }
 }
 

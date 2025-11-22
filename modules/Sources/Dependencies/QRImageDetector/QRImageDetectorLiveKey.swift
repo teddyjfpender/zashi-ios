@@ -9,6 +9,7 @@ import ComposableArchitecture
 import CoreImage
 
 extension QRImageDetectorClient: DependencyKey {
+#if canImport(UIKit)
     public static let liveValue = Self(
         check: { image in
             guard let image else { return nil }
@@ -24,4 +25,11 @@ extension QRImageDetectorClient: DependencyKey {
             }
         }
     )
+#else
+    public static let liveValue = Self(
+        check: { _ in nil }
+    )
+#endif
+    
+    public static let previewValue = liveValue
 }

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 import ComposableArchitecture
 import XCTestDynamicOverlay
 
@@ -14,7 +15,7 @@ extension AutolockHandlerClient: TestDependencyKey {
         value: unimplemented("\(Self.self).value", placeholder: {}()),
         batteryStatePublisher: unimplemented(
             "\(Self.self).batteryStatePublisher",
-            placeholder: NotificationCenter.Publisher(center: .default, name: Notification.Name(rawValue: "placeholder"))
+            placeholder: NotificationCenter.default.publisher(for: Notification.Name("placeholder"))
         )
     )
 }
@@ -22,6 +23,6 @@ extension AutolockHandlerClient: TestDependencyKey {
 extension AutolockHandlerClient {
     public static let noOp = Self(
         value: { _ in },
-        batteryStatePublisher: { NotificationCenter.Publisher(center: .default, name: Notification.Name(rawValue: "noOp")) }
+        batteryStatePublisher: { NotificationCenter.default.publisher(for: Notification.Name("noOp")) }
     )
 }

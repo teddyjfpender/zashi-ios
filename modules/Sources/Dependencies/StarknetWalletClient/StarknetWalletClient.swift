@@ -6,6 +6,8 @@ import ComposableArchitecture
 public enum StarknetWalletClientError: Error, Equatable {
     case invalidHex(String)
     case invalidMnemonic
+    case notImplemented
+    case alreadyDeployed
 }
 
 public struct StarknetAccountData: Equatable, Sendable {
@@ -13,6 +15,7 @@ public struct StarknetAccountData: Equatable, Sendable {
     public let publicKeyHex: String
     public let addressHex: String
     public let classHashHex: String
+    public let saltHex: String
     public let constructorCalldata: [String]
     
     public init(
@@ -20,12 +23,14 @@ public struct StarknetAccountData: Equatable, Sendable {
         publicKeyHex: String,
         addressHex: String,
         classHashHex: String,
+        saltHex: String,
         constructorCalldata: [String]
     ) {
         self.privateKeyHex = privateKeyHex
         self.publicKeyHex = publicKeyHex
         self.addressHex = addressHex
         self.classHashHex = classHashHex
+        self.saltHex = saltHex
         self.constructorCalldata = constructorCalldata
     }
 }
@@ -56,6 +61,12 @@ public struct StarknetWalletClient: Sendable {
         _ account: StarknetAccountData,
         _ toAddressHex: String,
         _ amountHex: String,
+        _ network: StarknetNetwork
+    ) async throws -> Felt
+    
+    /// Deploy the account contract (if not yet deployed).
+    public var deployAccount: @Sendable (
+        _ account: StarknetAccountData,
         _ network: StarknetNetwork
     ) async throws -> Felt
     
@@ -97,11 +108,19 @@ extension StarknetWalletClient {
         
         return StarknetAccountData(
             privateKeyHex: privKeyHex,
-            publicKeyHex: signer.publicKey.toHex(),
-            addressHex: derived.address.toHex(),
-            classHashHex: derived.classHash.toHex(),
-            constructorCalldata: derived.constructorCalldata.map { $0.toHex() }
+            publicKeyHex: padHex64(signer.publicKey.toHex()),
+            addressHex: padHex64(derived.address.toHex()),
+            classHashHex: padHex64(derived.classHash.toHex()),
+            saltHex: padHex64(saltFelt.toHex()),
+            constructorCalldata: derived.constructorCalldata.map { padHex64($0.toHex()) }
         )
+    }
+    
+    /// Ensure hex strings are normalized to `0x` + 64 chars with leading zeros.
+    private static func padHex64(_ hex: String) -> String {
+        let trimmed = hex.lowercased().replacingOccurrences(of: "0x", with: "")
+        let padded = String(repeating: "0", count: max(0, 64 - trimmed.count)) + trimmed
+        return "0x" + padded
     }
     
     public static let liveValue = StarknetWalletClient(
@@ -115,16 +134,29 @@ extension StarknetWalletClient {
             )
         },
         balance: { account, network in
-            let wallet = try StarknetWallet(
-                privateKeyHex: account.privateKeyHex,
-                accountAddressHex: account.addressHex,
-                network: network
-            )
+            // Use custom RPC for Sepolia as requested; fall back to provided network otherwise.
+            let rpcURL: URL = network.name.lowercased().contains("sepolia")
+                ? URL(string: "https://starknet-sepolia.g.alchemy.com/starknet/version/rpc/v0_9/B-Gw-B-hV805x00WY6hXRJc3OMqU-zxQ")!
+                : network.rpcURL
+            
+            let provider = StarknetProvider(url: rpcURL)
             guard let feltAddress = Felt(fromHex: account.addressHex) else {
                 throw StarknetWalletClientError.invalidHex(account.addressHex)
             }
-            let starkAddress = StarkAddress(felt: feltAddress)
-            return try await wallet.strkBalance(user: starkAddress)
+            let call = StarknetCall(
+                contractAddress: Felt(fromHex: "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d")!, // STRK
+                entrypoint: starknetSelector(from: "balanceOf"),
+                calldata: [feltAddress]
+            )
+            let result = try await provider.send(
+                request: RequestBuilder.callContract(call, at: .tag(.latest))
+            )
+            // balanceOf returns uint256 (low, high)
+            let low = result.first?.value ?? 0
+            let high = result.dropFirst().first?.value ?? 0
+            let big = high << 128 | low
+            let hex = "0x" + String(big, radix: 16)
+            return Felt(fromHex: hex) ?? .zero
         },
         transfer: { account, toAddressHex, amountHex, network in
             let wallet = try StarknetWallet(
@@ -140,6 +172,70 @@ extension StarknetWalletClient {
             }
             let starkAddress = StarkAddress(felt: toFelt)
             return try await wallet.transferSTRK(to: starkAddress, amount: amount)
+        },
+        deployAccount: { account, network in
+            let rpcURL: URL = network.name.lowercased().contains("sepolia")
+                ? URL(string: "https://starknet-sepolia.g.alchemy.com/starknet/version/rpc/v0_9/B-Gw-B-hV805x00WY6hXRJc3OMqU-zxQ")!
+                : network.rpcURL
+
+            let provider = StarknetProvider(url: rpcURL)
+            guard
+                let addressFelt = Felt(fromHex: account.addressHex),
+                let classHashFelt = Felt(fromHex: account.classHashHex),
+                let pkFelt = Felt(fromHex: account.privateKeyHex)
+            else {
+                throw StarknetWalletClientError.invalidHex("deploy inputs")
+            }
+            let signer = StarkCurveSigner(privateKey: pkFelt)!
+            let acc = StarknetAccount(
+                address: addressFelt,
+                signer: signer,
+                provider: provider,
+                chainId: network.chainId,
+                cairoVersion: .one
+            )
+
+            // Build deploy tx using constructor calldata and salt
+            let calldataFelts = account.constructorCalldata.compactMap { Felt(fromHex: $0) }
+            let salt = Felt(fromHex: account.saltHex) ?? .zero
+
+            // Estimate fee: sign deploy tx for estimation, then call estimateFee
+            let feeParams = StarknetDeployAccountParamsV3(
+                nonce: .zero,
+                resourceBounds: .zero
+            )
+            let estimationTx = try acc.signDeployAccountV3(
+                classHash: classHashFelt,
+                calldata: calldataFelts,
+                salt: salt,
+                params: feeParams,
+                forFeeEstimation: true
+            )
+            let feeEstimates = try await provider.send(
+                request: RequestBuilder.estimateFee(
+                    for: [estimationTx],
+                    at: .tag(.latest),
+                    simulationFlags: []
+                )
+            )
+            guard let feeEstimate = feeEstimates.first else {
+                throw StarknetWalletClientError.notImplemented
+            }
+            let resourceBounds = feeEstimate.toResourceBounds()
+
+            // Sign deploy tx
+            let signed = try acc.signDeployAccountV3(
+                classHash: classHashFelt,
+                calldata: calldataFelts,
+                salt: salt,
+                resourceBounds: resourceBounds
+            )
+
+            // Submit deploy (addDeployAccountTransaction expects StarknetDeployAccountTransactionV3)
+            let response: StarknetDeployAccountResponse = try await provider.send(
+                request: RequestBuilder.addDeployAccountTransaction(signed)
+            )
+            return response.transactionHash
         },
         mainnet: .mainnet,
         sepolia: .sepolia
@@ -157,6 +253,7 @@ extension StarknetWalletClient {
         },
         balance: { _, _ in .zero },
         transfer: { _, _, _, _ in .zero },
+        deployAccount: { _, _ in .zero },
         mainnet: .mainnet,
         sepolia: .sepolia
     )
