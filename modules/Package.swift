@@ -1248,6 +1248,7 @@ let package = Package(
                 "Models",
                 "WalletStorage",
                 "StarknetWalletClient",
+                .product(name: "Starknet", package: "starknet.swift"),
                 .product(name: "ComposableArchitecture", package: "swift-composable-architecture")
             ],
             path: "Sources/Features/StarknetDemo"

@@ -2,8 +2,17 @@
 import SwiftUI
 import ComposableArchitecture
 import StarknetWalletClient
+@preconcurrency import Starknet
+import Generated
+import UIComponents
+import Utils
+import BigInt
+#if canImport(UIKit)
+import UIKit
+#endif
 
 public struct StarknetDemoView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Perception.Bindable var store: StoreOf<StarknetDemo>
     
     public init(store: StoreOf<StarknetDemo>) {
@@ -12,100 +21,36 @@ public struct StarknetDemoView: View {
     
     public var body: some View {
         WithPerceptionTracking {
-            Form {
-                Section("Mnemonic") {
-                    TextField("mnemonic", text: $store.mnemonic)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                
-                Section("Derivation") {
-                    TextField("Derivation path", text: $store.derivationPath)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Account class hash (0x…)", text: $store.classHash)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Salt (optional 0x…)", text: $store.salt)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                
-                Section("Network") {
-                    Picker("Network", selection: $store.network) {
-                        ForEach(StarknetDemo.State.Network.allCases, id: \.self) { net in
-                            Text(net.rawValue.capitalized).tag(net)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                
-                Section {
-                    Button {
-                        store.send(.deriveTapped)
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if store.isDeriving {
-                                ProgressView("Deriving…")
-                                    .progressViewStyle(.circular)
-                            } else {
-                                Text("Derive account")
-                            }
-                            Spacer()
-                        }
-                    }
-                    .disabled(store.isDeriving || store.mnemonic.isEmpty || store.classHash.isEmpty)
-                }
-                
-                if store.isDeriving {
-                    Section {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                    }
-                }
-                
-                if let account = store.derivedAccount {
-                    Section("Derived account") {
-                        LabeledContent("Public key", value: account.publicKeyHex)
-                        LabeledContent("Address", value: account.addressHex)
-                        LabeledContent("Class hash", value: account.classHashHex)
-                        if !account.constructorCalldata.isEmpty {
-                            LabeledContent("Calldata", value: account.constructorCalldata.joined(separator: ", "))
-                        }
-                    }
+            ScrollView {
+                VStack(spacing: 0) {
+                    header
+                        .screenHorizontalPadding()
+                        .padding(.top, 4)
                     
-                    Section("Balance") {
-                        HStack {
-                            Text("Balance (hex)")
-                            Spacer()
-                            if store.isLoading {
-                                ProgressView()
-                            } else {
-                                Text(store.balanceHex)
-                            }
-                        }
+                    balanceSection
+                        .padding(.top, 12)
+                        .screenHorizontalPadding()
+                    
+                    buttonsRow
+                        .padding(.top, 24)
+                        .screenHorizontalPadding()
+                    
+                    VStack(spacing: 16) {
+                        placeholder
                         
-                        Button("Refresh balance") {
-                            store.send(.balanceTapped)
+                        accountCard
+                        
+                        if let error = store.error {
+                            errorCard(error)
                         }
                     }
-                }
-                
-                if let error = store.error {
-                    Section("Error") {
-                        Text(error)
-                            .foregroundColor(.red)
-                        Button("Clear") {
-                            store.send(.clearError)
-                        }
-                    }
+                    .padding(.vertical, 24)
+                    .screenHorizontalPadding()
                 }
             }
-            .navigationTitle("Starknet Demo")
+            .applyScreenBackground()
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Starknet")
             .onChange(of: store.network) { _ in
                 store.send(.balanceTapped)
             }
@@ -113,6 +58,221 @@ public struct StarknetDemoView: View {
                 store.send(.onAppear)
             }
         }
+    }
+    
+    // MARK: - Sections
+    
+    private var header: some View {
+        HStack(spacing: 10) {
+            Asset.Assets.Icons.zashiLogoSq.image
+                .resizable()
+                .frame(width: 32, height: 32)
+                .clipShape(Circle())
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Starknet")
+                    .zFont(.semiBold, size: 20, style: Design.Text.primary)
+                if let account = store.derivedAccount {
+                    Text(shorten(account.addressHex))
+                        .zFont(.medium, addressFont: true, size: 14, style: Design.Text.secondary)
+                } else {
+                    Text("Deriving account…")
+                        .zFont(.medium, size: 14, style: Design.Text.secondary)
+                }
+            }
+            
+            Spacer()
+        }
+    }
+    
+    private var balanceSection: some View {
+        VStack(spacing: 4) {
+            Text(displayBalance())
+                .zFont(.semiBold, size: 44, style: Design.Text.primary)
+                .redacted(reason: store.isLoading ? .placeholder : [])
+            
+            Text(store.network == .mainnet ? "STRK · Mainnet" : "STRK · Sepolia")
+                .zFont(.medium, size: 14, style: Design.Text.secondary)
+        }
+    }
+    
+    private var buttonsRow: some View {
+        HStack {
+            homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
+                copyAddress()
+            }
+            
+            Spacer(minLength: 8)
+            
+            homeButton(L10n.Tabs.send, icon: Asset.Assets.Icons.sent.image) {
+                store.send(.balanceTapped)
+            }
+            
+            Spacer(minLength: 8)
+            
+            homeButton(L10n.SwapAndPay.pay, icon: Asset.Assets.Icons.pay.image) {
+                store.send(.deriveTapped)
+            }
+            
+            Spacer(minLength: 8)
+            
+            homeButton(L10n.HomeScreen.more, icon: Asset.Assets.Icons.dotsMenu.image) {
+                store.send(.deriveTapped)
+            }
+        }
+        .zFont(.medium, size: 12, style: Design.Text.primary)
+    }
+    
+    private var placeholder: some View {
+        VStack(spacing: 12) {
+            Asset.Assets.Illustrations.emptyState.image
+                .resizable()
+                .frame(width: 164, height: 164)
+            
+            Text(L10n.TransactionHistory.nothingHere)
+                .zFont(.semiBold, size: 18, style: Design.Text.primary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    private var accountCard: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Account")
+                    .zFont(.semiBold, size: 16, style: Design.Text.primary)
+                Spacer()
+                networkPicker
+            }
+            
+            infoRow(title: "Path", value: store.derivationPath)
+            infoRow(title: "Class hash", value: store.classHash)
+            infoRow(title: "Address", value: store.derivedAccount?.addressHex ?? "—", monospaced: true)
+            infoRow(title: "Public key", value: store.derivedAccount?.publicKeyHex ?? "—", monospaced: true)
+            
+            ZashiButton(
+                store.isDeriving ? "Deriving…" : "Re-derive account",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isDeriving ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                store.send(.deriveTapped)
+            }
+            .disabled(store.isDeriving || store.mnemonic.isEmpty || store.classHash.isEmpty)
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: Design.Radius._2xl)
+                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+        }
+    }
+    
+    private var networkPicker: some View {
+        Picker("Network", selection: $store.network) {
+            ForEach(StarknetDemo.State.Network.allCases, id: \.self) { net in
+                Text(net.rawValue.capitalized).tag(net)
+            }
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 180)
+    }
+    
+    private func infoRow(title: String, value: String, monospaced: Bool = false) -> some View {
+        HStack {
+            Text(title)
+                .zFont(.medium, size: 14, style: Design.Text.secondary)
+            Spacer()
+            Text(shorten(value))
+                .zFont(.medium, addressFont: monospaced, size: 14, style: Design.Text.primary)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+    
+    private func errorCard(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Error")
+                .zFont(.semiBold, size: 16, style: Design.Text.primary)
+            Text(message)
+                .zFont(.medium, size: 14, style: Design.Text.secondary)
+            ZashiButton(
+                L10n.General.ok,
+                type: .tertiary,
+                infinityWidth: false
+            ) {
+                store.send(.clearError)
+            }
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: Design.Radius._2xl)
+                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func homeButton(_ title: String, icon: Image, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                icon
+                    .resizable()
+                    .renderingMode(.template)
+                    .frame(width: 24, height: 24)
+                
+                Text(title)
+            }
+            .frame(minWidth: 76, maxWidth: 84, minHeight: 76, maxHeight: 84, alignment: .center)
+            .aspectRatio(1, contentMode: .fit)
+            .background {
+                RoundedRectangle(cornerRadius: Design.Radius._3xl)
+                    .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                    .background {
+                        RoundedRectangle(cornerRadius: Design.Radius._3xl)
+                            .stroke(Design.Utility.Gray._100.color(colorScheme))
+                    }
+            }
+            .shadow(color: .black.opacity(0.02), radius: 0.66667, x: 0, y: 1.33333)
+            .shadow(color: .black.opacity(0.08), radius: 1.33333, x: 0, y: 1.33333)
+            .padding(.bottom, 4)
+        }
+    }
+    
+    private func shorten(_ hex: String, prefix: Int = 6, suffix: Int = 4) -> String {
+        guard hex.count > (prefix + suffix) else { return hex }
+        let start = hex.prefix(prefix)
+        let end = hex.suffix(suffix)
+        return "\(start)…\(end)"
+    }
+    
+    private func displayBalance() -> String {
+        guard let felt = Felt(fromHex: store.balanceHex),
+              let big = BigUInt(felt.toHex().replacingOccurrences(of: "0x", with: ""), radix: 16),
+              let decimal = Decimal(string: big.description) else {
+            return "0.000"
+        }
+        // STRK uses 18 decimals
+        let decimals: Int = 18
+        let divisor = powDecimal(Decimal(10), decimals)
+        let value = decimal / divisor
+        let formatter = NumberFormatter()
+        formatter.minimumFractionDigits = 3
+        formatter.maximumFractionDigits = 3
+        formatter.numberStyle = .decimal
+        return formatter.string(from: value as NSNumber) ?? "0.000"
+    }
+    
+    private func powDecimal(_ base: Decimal, _ exp: Int) -> Decimal {
+        var result = Decimal(1)
+        for _ in 0..<exp {
+            result *= base
+        }
+        return result
+    }
+    
+    private func copyAddress() {
+        guard let address = store.derivedAccount?.addressHex else { return }
+#if canImport(UIKit)
+        UIPasteboard.general.string = address
+#endif
     }
 }
 
