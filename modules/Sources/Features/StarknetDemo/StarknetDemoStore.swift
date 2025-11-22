@@ -23,6 +23,7 @@ public struct StarknetDemo {
         public var derivedAccount: StarknetAccountData?
         public var balanceHex: String = "—"
         public var isLoading = false
+        public var isDeriving = false
         public var error: String?
 
         public init() { }
@@ -32,6 +33,7 @@ public struct StarknetDemo {
         case onAppear
         case binding(BindingAction<State>)
         case deriveTapped
+        case deriveResponse(TaskResult<StarknetAccountData>)
         case balanceTapped
         case balanceResponse(TaskResult<Felt>)
         case clearError
@@ -46,9 +48,6 @@ public struct StarknetDemo {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                if state.derivedAccount != nil {
-                    return .send(.balanceTapped)
-                }
                 if state.mnemonic.isEmpty, let stored = try? walletStorage.exportWallet() {
                     state.mnemonic = stored.seedPhrase.value()
                 }
@@ -59,42 +58,31 @@ public struct StarknetDemo {
                     state.derivationPath = "m/44'/9004'/0'/0/0"
                 }
                 state.error = nil
-                do {
-                    let account = try starknetWalletClient.deriveAccount(
-                        state.mnemonic,
-                        "",
-                        state.derivationPath,
-                        state.classHash,
-                        state.salt.isEmpty ? nil : state.salt
-                    )
-                    state.derivedAccount = account
-                    state.balanceHex = "—"
+
+                guard state.derivedAccount == nil else {
                     return .send(.balanceTapped)
-                } catch {
-                    state.error = "Derivation failed: \(error)"
-                    return .none
                 }
+
+                return deriveEffect(state: &state)
 
             case .binding:
                 return .none
                 
             case .deriveTapped:
                 state.error = nil
-                do {
-                    let account = try starknetWalletClient.deriveAccount(
-                        state.mnemonic,
-                        "",
-                        state.derivationPath,
-                        state.classHash,
-                        state.salt.isEmpty ? nil : state.salt
-                    )
-                    state.derivedAccount = account
-                    state.balanceHex = "—"
-                } catch {
-                    state.error = "Derivation failed: \(error)"
-                }
-                return .none
+                return deriveEffect(state: &state)
                 
+            case .deriveResponse(.success(let account)):
+                state.isDeriving = false
+                state.derivedAccount = account
+                state.balanceHex = "—"
+                return .send(.balanceTapped)
+                
+            case .deriveResponse(.failure(let error)):
+                state.isDeriving = false
+                state.error = "Derivation failed: \(error)"
+                return .none
+
             case .balanceTapped:
                 guard let account = state.derivedAccount else { return .none }
                 state.isLoading = true
@@ -122,9 +110,53 @@ public struct StarknetDemo {
                 return .none
                 
             case .clearError:
+                state.isDeriving = false
+                state.isLoading = false
                 state.error = nil
                 return .none
             }
         }
+    }
+}
+
+private extension StarknetDemo {
+    func deriveEffect(state: inout State) -> Effect<Action> {
+        let trimmedMnemonic = state.mnemonic.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedClassHash = state.classHash.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        guard !trimmedMnemonic.isEmpty else {
+            state.error = "Missing mnemonic"
+            return .none
+        }
+        guard !trimmedClassHash.isEmpty else {
+            state.error = "Missing account class hash"
+            return .none
+        }
+        
+        state.isDeriving = true
+        state.isLoading = false
+        state.derivedAccount = nil
+        let mnemonic = trimmedMnemonic
+        let path = state.derivationPath.isEmpty ? "m/44'/9004'/0'/0/0" : state.derivationPath
+        let classHash = trimmedClassHash
+        let trimmedSalt = state.salt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let salt = trimmedSalt.isEmpty ? nil : trimmedSalt
+
+        return .run { send in
+            await send(
+                .deriveResponse(
+                    TaskResult {
+                        try starknetWalletClient.deriveAccount(
+                            mnemonic,
+                            "",
+                            path,
+                            classHash,
+                            salt
+                        )
+                    }
+                )
+            )
+        }
+        .cancellable(id: "starknet-derive", cancelInFlight: true)
     }
 }

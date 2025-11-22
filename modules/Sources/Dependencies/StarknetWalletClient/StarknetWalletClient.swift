@@ -67,35 +67,51 @@ public struct StarknetWalletClient: Sendable {
 extension StarknetWalletClient {
     private static let defaultDerivationPath = "m/44'/9004'/0'/0/0"
     
+    private static func derive(
+        mnemonic: String,
+        passphrase: String,
+        derivationPath: String,
+        classHashHex: String,
+        saltHex: String?
+    ) throws -> StarknetAccountData {
+        let path = derivationPath.isEmpty ? defaultDerivationPath : derivationPath
+        let privKeyHex = try StarknetHD.starkPrivateKeyHex(
+            mnemonic: mnemonic,
+            passphrase: passphrase,
+            path: path
+        )
+        let signer = try StarknetHD.signer(
+            mnemonic: mnemonic,
+            passphrase: passphrase,
+            path: path
+        )
+        
+        guard let classHash = Felt(fromHex: classHashHex) else {
+            throw StarknetWalletClientError.invalidHex(classHashHex)
+        }
+        let saltFelt = saltHex.flatMap { Felt(fromHex: $0) } ?? .zero
+        let derived = AccountDerivation.deriveAccountAddress(
+            from: signer,
+            config: .init(classHash: classHash, salt: saltFelt)
+        )
+        
+        return StarknetAccountData(
+            privateKeyHex: privKeyHex,
+            publicKeyHex: signer.publicKey.toHex(),
+            addressHex: derived.address.toHex(),
+            classHashHex: derived.classHash.toHex(),
+            constructorCalldata: derived.constructorCalldata.map { $0.toHex() }
+        )
+    }
+    
     public static let liveValue = StarknetWalletClient(
         deriveAccount: { mnemonic, passphrase, derivationPath, classHashHex, saltHex in
-            let path = derivationPath.isEmpty ? defaultDerivationPath : derivationPath
-            let privKeyHex = try StarknetHD.starkPrivateKeyHex(
+            try derive(
                 mnemonic: mnemonic,
                 passphrase: passphrase,
-                path: path
-            )
-            let signer = try StarknetHD.signer(
-                mnemonic: mnemonic,
-                passphrase: passphrase,
-                path: path
-            )
-            
-            guard let classHash = Felt(fromHex: classHashHex) else {
-                throw StarknetWalletClientError.invalidHex(classHashHex)
-            }
-            let saltFelt = saltHex.flatMap { Felt(fromHex: $0) } ?? .zero
-            let derived = AccountDerivation.deriveAccountAddress(
-                from: signer,
-                config: .init(classHash: classHash, salt: saltFelt)
-            )
-            
-            return StarknetAccountData(
-                privateKeyHex: privKeyHex,
-                publicKeyHex: signer.publicKey.toHex(),
-                addressHex: derived.address.toHex(),
-                classHashHex: derived.classHash.toHex(),
-                constructorCalldata: derived.constructorCalldata.map { $0.toHex() }
+                derivationPath: derivationPath,
+                classHashHex: classHashHex,
+                saltHex: saltHex
             )
         },
         balance: { account, network in
@@ -130,13 +146,13 @@ extension StarknetWalletClient {
     )
     
     public static let testValue = StarknetWalletClient(
-        deriveAccount: { _, _, _, _, _ in
-            StarknetAccountData(
-                privateKeyHex: "0x00",
-                publicKeyHex: "0x00",
-                addressHex: "0x00",
-                classHashHex: "0x00",
-                constructorCalldata: []
+        deriveAccount: { mnemonic, passphrase, derivationPath, classHashHex, saltHex in
+            try derive(
+                mnemonic: mnemonic,
+                passphrase: passphrase,
+                derivationPath: derivationPath,
+                classHashHex: classHashHex,
+                saltHex: saltHex
             )
         },
         balance: { _, _ in .zero },

@@ -37,7 +37,7 @@ public struct WalletStorageClient {
     ///   - `WalletStorageError.unsupportedLanguage`:  when mnemonic's language is anything other than English
     ///   - `WalletStorageError.alreadyImported` when valid wallet is already in the storage
     ///   - `WalletStorageError.storageError` when some unrecognized error occurred
-    public let importWallet: (String, BlockHeight?, MnemonicLanguageType, Bool) throws -> Void
+    public var importWallet: (String, BlockHeight?, MnemonicLanguageType, Bool) throws -> Void = { _, _, _, _ in fatalError("WalletStorageClient.importWallet unimplemented") }
     
     /// Load the representation of the wallet from the persistent and secured storage.
     ///
@@ -46,12 +46,12 @@ public struct WalletStorageClient {
     ///   - `WalletStorageError.uninitializedWallet`:  when no wallet's data is found in the keychain.
     ///   - `WalletStorageError.storageError` when some unrecognized error occurred.
     ///   - `WalletStorageError.unsupportedVersion` when wallet's version stored in the keychain is outdated.
-    public var exportWallet: () throws -> StoredWallet
+    public var exportWallet: () throws -> StoredWallet = { fatalError("WalletStorageClient.exportWallet unimplemented") }
     
     /// Check if the wallet representation `StoredWallet` is present in the persistent storage.
     ///
     /// - Returns: the information whether some wallet is stored or is not available
-    public var areKeysPresent: () throws -> Bool
+    public var areKeysPresent: () throws -> Bool = { fatalError("WalletStorageClient.areKeysPresent unimplemented") }
     
     /// Update the birthday in the securely stored wallet.
     ///
@@ -60,7 +60,7 @@ public struct WalletStorageClient {
     /// - Throws:
     ///   - `WalletStorage.KeychainError.encoding`:  when encoding the wallet's data failed.
     ///   - `WalletStorageError.storageError` when some unrecognized error occurred.
-    public let updateBirthday: (BlockHeight) throws -> Void
+    public var updateBirthday: (BlockHeight) throws -> Void = { _ in fatalError("WalletStorageClient.updateBirthday unimplemented") }
     
     /// Update the information that user has passed the recovery phrase backup test.
     /// The function doesn't take any parameters, default value is the user hasn't passed the test
@@ -69,38 +69,38 @@ public struct WalletStorageClient {
     /// - Throws:
     ///   - `WalletStorage.KeychainError.encoding`:  when encoding the wallet's data failed.
     ///   - `WalletStorageError.storageError` when some unrecognized error occurred.
-    public let markUserPassedPhraseBackupTest: (Bool) throws -> Void
+    public var markUserPassedPhraseBackupTest: (Bool) throws -> Void = { _ in fatalError("WalletStorageClient.markUserPassedPhraseBackupTest unimplemented") }
     
     /// Use carefully: deletes the stored wallet.
     /// There's no fate but what we make for ourselves - Sarah Connor.
-    public var resetZashi: () throws -> Void
+    public var resetZashi: () throws -> Void = { fatalError("WalletStorageClient.resetZashi unimplemented") }
     
-    public var importAddressBookEncryptionKeys: (AddressBookEncryptionKeys) throws -> Void
-    public var exportAddressBookEncryptionKeys: () throws -> AddressBookEncryptionKeys
+    public var importAddressBookEncryptionKeys: (AddressBookEncryptionKeys) throws -> Void = { _ in fatalError("WalletStorageClient.importAddressBookEncryptionKeys unimplemented") }
+    public var exportAddressBookEncryptionKeys: () throws -> AddressBookEncryptionKeys = { fatalError("WalletStorageClient.exportAddressBookEncryptionKeys unimplemented") }
     
-    public var importUserMetadataEncryptionKeys: (UserMetadataEncryptionKeys, Account) throws -> Void
-    public var exportUserMetadataEncryptionKeys: (Account) throws -> UserMetadataEncryptionKeys
+    public var importUserMetadataEncryptionKeys: (UserMetadataEncryptionKeys, Account) throws -> Void = { _, _ in fatalError("WalletStorageClient.importUserMetadataEncryptionKeys unimplemented") }
+    public var exportUserMetadataEncryptionKeys: (Account) throws -> UserMetadataEncryptionKeys = { _ in fatalError("WalletStorageClient.exportUserMetadataEncryptionKeys unimplemented") }
     
     /// Wallet backup reminder set/get
-    public var importWalletBackupReminder: (ReminedMeTimestamp) throws -> Void
-    public var exportWalletBackupReminder: () -> ReminedMeTimestamp?
+    public var importWalletBackupReminder: (ReminedMeTimestamp) throws -> Void = { _ in fatalError("WalletStorageClient.importWalletBackupReminder unimplemented") }
+    public var exportWalletBackupReminder: () -> ReminedMeTimestamp? = { nil }
     
     /// Shield transparent funds set/get
-    public var importShieldingReminder: (ReminedMeTimestamp, String) throws -> Void
-    public var exportShieldingReminder: (String) -> ReminedMeTimestamp?
+    public var importShieldingReminder: (ReminedMeTimestamp, String) throws -> Void = { _, _ in fatalError("WalletStorageClient.importShieldingReminder unimplemented") }
+    public var exportShieldingReminder: (String) -> ReminedMeTimestamp? = { _ in nil }
     
     /// Reset  transparent funds reminder
-    public var resetShieldingReminder: (String) -> Void
+    public var resetShieldingReminder: (String) -> Void = { _ in }
     
     /// Wallet backup acknowledge flag
-    public var importWalletBackupAcknowledged: (Bool) throws -> Void
+    public var importWalletBackupAcknowledged: (Bool) throws -> Void = { _ in fatalError("WalletStorageClient.importWalletBackupAcknowledged unimplemented") }
     public var exportWalletBackupAcknowledged: () -> Bool = { false }
     
     /// Shielding acknowledge flag
-    public var importShieldingAcknowledged: (Bool) throws -> Void
+    public var importShieldingAcknowledged: (Bool) throws -> Void = { _ in fatalError("WalletStorageClient.importShieldingAcknowledged unimplemented") }
     public var exportShieldingAcknowledged: () -> Bool = { false }
     
     /// Tor setup flag
-    public var importTorSetupFlag: (Bool) throws -> Void
+    public var importTorSetupFlag: (Bool) throws -> Void = { _ in fatalError("WalletStorageClient.importTorSetupFlag unimplemented") }
     public var exportTorSetupFlag: () -> Bool? = { nil }
 }

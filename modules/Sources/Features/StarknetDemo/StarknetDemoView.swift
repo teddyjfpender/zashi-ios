@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import ComposableArchitecture
 import StarknetWalletClient
@@ -14,19 +15,19 @@ public struct StarknetDemoView: View {
             Form {
                 Section("Mnemonic") {
                     TextField("mnemonic", text: $store.mnemonic)
-                        .textInputAutocapitalization(.none)
+                        .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 
                 Section("Derivation") {
                     TextField("Derivation path", text: $store.derivationPath)
-                        .textInputAutocapitalization(.none)
+                        .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("Account class hash (0x…)", text: $store.classHash)
-                        .textInputAutocapitalization(.none)
+                        .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("Salt (optional 0x…)", text: $store.salt)
-                        .textInputAutocapitalization(.none)
+                        .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 
@@ -40,10 +41,31 @@ public struct StarknetDemoView: View {
                 }
                 
                 Section {
-                    Button("Derive account") {
+                    Button {
                         store.send(.deriveTapped)
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if store.isDeriving {
+                                ProgressView("Deriving…")
+                                    .progressViewStyle(.circular)
+                            } else {
+                                Text("Derive account")
+                            }
+                            Spacer()
+                        }
                     }
-                    .disabled(store.mnemonic.isEmpty || store.classHash.isEmpty)
+                    .disabled(store.isDeriving || store.mnemonic.isEmpty || store.classHash.isEmpty)
+                }
+                
+                if store.isDeriving {
+                    Section {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                            Spacer()
+                        }
+                    }
                 }
                 
                 if let account = store.derivedAccount {
@@ -84,6 +106,9 @@ public struct StarknetDemoView: View {
                 }
             }
             .navigationTitle("Starknet Demo")
+            .onChange(of: store.network) { _ in
+                store.send(.balanceTapped)
+            }
             .task {
                 store.send(.onAppear)
             }
@@ -102,3 +127,15 @@ public struct StarknetDemoView: View {
         )
     }
 }
+#else
+import SwiftUI
+import ComposableArchitecture
+
+public struct StarknetDemoView: View {
+    public init(store: StoreOf<StarknetDemo>) { }
+    
+    public var body: some View {
+        Text("Starknet demo is available on iOS.")
+    }
+}
+#endif
