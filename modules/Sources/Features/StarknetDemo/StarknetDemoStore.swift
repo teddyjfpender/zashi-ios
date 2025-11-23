@@ -64,6 +64,8 @@ public struct StarknetDemo {
         public var tongoNextAddress: String = "—"
         public var lastTongoTx: String?
         public var tongoDerived: [TongoAccountState] = []
+        public var tongoSendIndex: Int?
+        public var tongoSelectedIndex: Int?
         public var isLoading = false
         public var isDeriving = false
         public var isDeploying = false
@@ -87,6 +89,8 @@ public struct StarknetDemo {
         case setWithdrawAmount(String)
         case setShowWithdrawSheet(Bool)
         case setShowTongoReceiveSheet(Bool)
+        case setTongoSendIndex(Int)
+        case setTongoSelectedIndex(Int)
         case deriveTapped
         case deriveResponse(Result<StarknetAccountData, StarknetDemoError>)
         case balanceTapped
@@ -153,6 +157,10 @@ public struct StarknetDemo {
             case (.setShowWithdrawSheet(let a), .setShowWithdrawSheet(let b)):
                 return a == b
             case (.setShowTongoReceiveSheet(let a), .setShowTongoReceiveSheet(let b)):
+                return a == b
+            case (.setTongoSendIndex(let a), .setTongoSendIndex(let b)):
+                return a == b
+            case (.setTongoSelectedIndex(let a), .setTongoSelectedIndex(let b)):
                 return a == b
             case (.deriveResponse(let a), .deriveResponse(let b)):
                 return a == b
@@ -259,6 +267,14 @@ public struct StarknetDemo {
                 return .none
             case .setShowTongoReceiveSheet(let value):
                 state.showTongoReceiveSheet = value
+                return .none
+            case .setTongoSendIndex(let value):
+                state.tongoSendIndex = value
+                state.tongoSelectedIndex = value
+                return .send(.tongoRefresh)
+            case .setTongoSelectedIndex(let value):
+                state.tongoSelectedIndex = value
+                state.tongoSendIndex = value
                 return .none
                 
             case .onAppear:
@@ -422,17 +438,19 @@ public struct StarknetDemo {
                 state.isTongoLoading = false
                 state.tongoDerived = result.discovered
                 if let active = result.active {
-                    state.tongoAddress = active.addressHex
-                    state.tongoPublicKey = active.publicKeyHex
-                    state.tongoBalance = active.balance
-                    state.tongoPending = active.pending
-                    state.tongoNonce = active.nonce
-                    state.tongoIndex = active.index
-                }
-                if let next = result.nextReceive {
-                    state.tongoNextIndex = next.index
-                    state.tongoNextAddress = next.publicKeyHex
-                }
+                state.tongoAddress = active.addressHex
+                state.tongoPublicKey = active.publicKeyHex
+                state.tongoBalance = active.balance
+                state.tongoPending = active.pending
+                state.tongoNonce = active.nonce
+                state.tongoIndex = active.index
+                if state.tongoSendIndex == nil { state.tongoSendIndex = active.index }
+                if state.tongoSelectedIndex == nil { state.tongoSelectedIndex = active.index }
+            }
+            if let next = result.nextReceive {
+                state.tongoNextIndex = next.index
+                state.tongoNextAddress = next.publicKeyHex
+            }
                 return .none
 
             case .tongoDiscoverResponse(.failure(let error)):
@@ -459,6 +477,8 @@ public struct StarknetDemo {
                 }
                 state.tongoNextIndex = res.index + 1
                 state.tongoNextAddress = "—"
+                if state.tongoSendIndex == nil { state.tongoSendIndex = res.index }
+                if state.tongoSelectedIndex == nil { state.tongoSelectedIndex = res.index }
                 return .none
 
             case .tongoRefreshResponse(.failure(let err)):
@@ -476,7 +496,7 @@ public struct StarknetDemo {
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
-                return tongoOpEffect(state: &state, op: .transfer(to: to, amount: amount), starknet: account)
+                return tongoOpEffect(state: &state, op: .transfer(to: to, amount: amount), starknet: account, overrideIndex: state.tongoSendIndex)
 
             case .tongoWithdraw(let to, let amount):
                 guard let account = state.derivedAccount else { return .none }
@@ -598,10 +618,18 @@ private extension StarknetDemo {
         }
     }
 
-    func tongoOpEffect(state: inout State, op: TongoOp, starknet: StarknetAccountData) -> Effect<Action> {
+    func tongoOpEffect(state: inout State, op: TongoOp, starknet: StarknetAccountData, overrideIndex: Int? = nil) -> Effect<Action> {
         let mnemonic = state.mnemonic
         let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
-        let idx = state.tongoIndex
+        let idx: Int = {
+            if overrideIndex != nil { return overrideIndex! }
+            switch op {
+            case .transfer:
+                return state.tongoSendIndex ?? state.tongoIndex
+            default:
+                return state.tongoIndex
+            }
+        }()
         return .run { send in
             do {
                 let (snAccount, provider) = try makeStarknetAccount(from: starknet)

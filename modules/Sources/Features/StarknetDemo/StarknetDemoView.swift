@@ -135,91 +135,62 @@ public struct StarknetDemoView: View {
     }
     
     private var buttonsRow: some View {
-        HStack {
-            if store.isConfidential {
-                homeButton("Fund", icon: Asset.Assets.Icons.received.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.setShowFundSheet(true))
+        let content: AnyView
+        if store.isConfidential {
+            let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+            content = AnyView(
+                LazyVGrid(columns: cols, spacing: 12) {
+                    homeButton("Fund", icon: Asset.Assets.Icons.received.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.setShowFundSheet(true))
+                    }
+                    homeButton("Receive", icon: Asset.Assets.Icons.received.image, isLoading: false, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.tongoDiscover)
+                        store.send(.setShowTongoReceiveSheet(true))
+                    }
+                    homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.setShowTongoTransferSheet(true))
+                    }
+                    homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.setShowWithdrawSheet(true))
+                    }
+                    homeButton("Rollover", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.tongoRollover)
+                    }
+                    homeButton("Ragequit", icon: Asset.Assets.Icons.dotsMenu.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                        store.send(.tongoRagequit)
+                    }
                 }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Receive", icon: Asset.Assets.Icons.received.image, isLoading: false, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoDiscover)
-                    store.send(.setShowTongoReceiveSheet(true))
+            )
+        } else {
+            content = AnyView(
+                HStack {
+                    homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
+                        showReceiveSheet = true
+                    }
+                    Spacer(minLength: 8)
+                    homeButton("Deploy", icon: Asset.Assets.Icons.sent.image, isLoading: store.isDeploying, disabled: store.isDeploying || store.derivedAccount == nil) {
+                        store.send(.deployTapped)
+                    }
+                    Spacer(minLength: 8)
+                    homeButton("Refresh", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isLoading, disabled: store.isLoading || store.derivedAccount == nil) {
+                        store.send(.balanceTapped)
+                    }
+                    Spacer(minLength: 8)
+                    homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTransferring, disabled: store.isTransferring || store.derivedAccount == nil) {
+                        store.send(.transferTapped)
+                    }
                 }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.setShowTongoTransferSheet(true))
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.setShowWithdrawSheet(true))
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Rollover", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoRollover)
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Ragequit", icon: Asset.Assets.Icons.dotsMenu.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoRagequit)
-                }
-            } else {
-                homeButton(L10n.Tabs.receive, icon: Asset.Assets.Icons.received.image) {
-                    showReceiveSheet = true
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Deploy", icon: Asset.Assets.Icons.sent.image, isLoading: store.isDeploying, disabled: store.isDeploying || store.derivedAccount == nil) {
-                    store.send(.deployTapped)
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Refresh", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isLoading, disabled: store.isLoading || store.derivedAccount == nil) {
-                    store.send(.balanceTapped)
-                }
-                
-                Spacer(minLength: 8)
-                
-                homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTransferring, disabled: store.isTransferring || store.derivedAccount == nil) {
-                    store.send(.transferTapped)
-                }
-            }
+            )
         }
-        .zFont(.medium, size: 12, style: Design.Text.primary)
-        .zashiSheet(isPresented: $showReceiveSheet) {
-            receiveSheet
-                .applyScreenBackground()
-        }
-        .zashiSheet(isPresented: Binding(get: { store.showTransferSheet }, set: { store.send(.setShowTransferSheet($0)) })) {
-            transferSheet
-                .applyScreenBackground()
-        }
-        .zashiSheet(isPresented: Binding(get: { store.showFundSheet }, set: { store.send(.setShowFundSheet($0)) })) {
-            fundSheet
-                .applyScreenBackground()
-        }
-        .zashiSheet(isPresented: Binding(get: { store.showTongoTransferSheet }, set: { store.send(.setShowTongoTransferSheet($0)) })) {
-            tongoTransferSheet
-                .applyScreenBackground()
-        }
-        .zashiSheet(isPresented: Binding(get: { store.showWithdrawSheet }, set: { store.send(.setShowWithdrawSheet($0)) })) {
-            withdrawSheet
-                .applyScreenBackground()
-        }
-        .zashiSheet(isPresented: Binding(get: { store.showTongoReceiveSheet }, set: { store.send(.setShowTongoReceiveSheet($0)) })) {
-            tongoReceiveSheet
-                .applyScreenBackground()
-        }
+
+        return content
+            .zFont(.medium, size: 12, style: Design.Text.primary)
+            .zashiSheet(isPresented: $showReceiveSheet) { receiveSheet.applyScreenBackground() }
+            .zashiSheet(isPresented: Binding(get: { store.showTransferSheet }, set: { store.send(.setShowTransferSheet($0)) })) { transferSheet.applyScreenBackground() }
+            .zashiSheet(isPresented: Binding(get: { store.showFundSheet }, set: { store.send(.setShowFundSheet($0)) })) { fundSheet.applyScreenBackground() }
+            .zashiSheet(isPresented: Binding(get: { store.showTongoTransferSheet }, set: { store.send(.setShowTongoTransferSheet($0)) })) { tongoTransferSheet.applyScreenBackground() }
+            .zashiSheet(isPresented: Binding(get: { store.showWithdrawSheet }, set: { store.send(.setShowWithdrawSheet($0)) })) { withdrawSheet.applyScreenBackground() }
+            .zashiSheet(isPresented: Binding(get: { store.showTongoReceiveSheet }, set: { store.send(.setShowTongoReceiveSheet($0)) })) { tongoReceiveSheet.applyScreenBackground() }
     }
     
     private var placeholder: some View {
@@ -629,6 +600,21 @@ public struct StarknetDemoView: View {
 
             Text("Confidential transfer")
                 .zFont(.semiBold, size: 20, style: Design.Text.primary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Send from")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                let selection = Binding(
+                    get: { store.tongoSendIndex ?? store.tongoIndex },
+                    set: { store.send(.setTongoSendIndex($0)) }
+                )
+                Picker("Sender", selection: selection) {
+                    ForEach(store.tongoDerived.sorted(by: { $0.index < $1.index }), id: \.index) { acc in
+                        Text("Index \(acc.index) · bal \(acc.balance.description)").tag(acc.index)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Recipient pubkey (0x04...)")
