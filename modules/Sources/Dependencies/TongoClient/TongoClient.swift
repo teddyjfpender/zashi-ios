@@ -24,6 +24,7 @@ public struct TongoAccountState: Equatable, Sendable {
 public struct TongoDiscoveryResult: Equatable, Sendable {
     public let active: TongoAccountState?
     public let nextReceive: (index: Int, addressHex: String, publicKeyHex: String)?
+    public let discovered: [TongoAccountState]
 }
 
 extension TongoDiscoveryResult {
@@ -31,7 +32,8 @@ extension TongoDiscoveryResult {
         lhs.active == rhs.active &&
         lhs.nextReceive?.index == rhs.nextReceive?.index &&
         lhs.nextReceive?.addressHex == rhs.nextReceive?.addressHex &&
-        lhs.nextReceive?.publicKeyHex == rhs.nextReceive?.publicKeyHex
+        lhs.nextReceive?.publicKeyHex == rhs.nextReceive?.publicKeyHex &&
+        lhs.discovered == rhs.discovered
     }
 }
 
@@ -170,6 +172,7 @@ extension TongoClient: DependencyKey {
                 var zeroRun = 0
                 var idx = 0
                 var nextReceive: (Int, String, String)? = nil
+                var discovered: [TongoAccountState] = []
                 while true {
                     let acct = try deriveTongoAccount(
                         mnemonic: mnemonic,
@@ -179,6 +182,7 @@ extension TongoClient: DependencyKey {
                         provider: provider
                     )
                     let state = try await toState(index: idx, account: acct)
+                    discovered.append(state)
                     if state.balance == 0 && state.pending == 0 {
                         zeroRun += 1
                         if zeroRun >= gap {
@@ -191,7 +195,7 @@ extension TongoClient: DependencyKey {
                     }
                     idx += 1
                 }
-                return TongoDiscoveryResult(active: lastNonZero, nextReceive: nextReceive)
+                return TongoDiscoveryResult(active: lastNonZero, nextReceive: nextReceive, discovered: discovered)
             },
             balance: { mnemonic, index, starknetAccount, contractHex, provider in
                 let acct = try deriveTongoAccount(
@@ -261,7 +265,7 @@ extension TongoClient: DependencyKey {
     }()
 
     public static let testValue = TongoClient(
-        discover: { _, _, _, _, _ in .init(active: nil, nextReceive: nil) },
+        discover: { _, _, _, _, _ in .init(active: nil, nextReceive: nil, discovered: []) },
         balance: { _, _, _, _, _ in .init(addressHex: "0x", publicKeyHex: "0x", balance: .zero, pending: .zero, nonce: .zero, index: 0) },
         fund: { _, _, _, _, _, _ in .zero },
         transfer: { _, _, _, _, _, _, _ in .zero },

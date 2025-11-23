@@ -143,6 +143,13 @@ public struct StarknetDemoView: View {
                 
                 Spacer(minLength: 8)
                 
+                homeButton("Receive", icon: Asset.Assets.Icons.received.image, isLoading: false, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    store.send(.tongoDiscover)
+                    store.send(.setShowTongoReceiveSheet(true))
+                }
+                
+                Spacer(minLength: 8)
+                
                 homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                     store.send(.setShowTongoTransferSheet(true))
                 }
@@ -207,6 +214,10 @@ public struct StarknetDemoView: View {
         }
         .zashiSheet(isPresented: Binding(get: { store.showWithdrawSheet }, set: { store.send(.setShowWithdrawSheet($0)) })) {
             withdrawSheet
+                .applyScreenBackground()
+        }
+        .zashiSheet(isPresented: Binding(get: { store.showTongoReceiveSheet }, set: { store.send(.setShowTongoReceiveSheet($0)) })) {
+            tongoReceiveSheet
                 .applyScreenBackground()
         }
     }
@@ -441,6 +452,12 @@ public struct StarknetDemoView: View {
         guard let address = store.derivedAccount?.addressHex else { return }
 #if canImport(UIKit)
         UIPasteboard.general.string = address
+#endif
+    }
+
+    private func copyToClipboard(_ value: String) {
+#if canImport(UIKit)
+        UIPasteboard.general.string = value
 #endif
     }
 
@@ -745,6 +762,104 @@ public struct StarknetDemoView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 24)
+    }
+
+    private var tongoReceiveSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+
+            Text("Receive (Tongo)")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Derived addresses")
+                        .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+
+                    if store.tongoDerived.isEmpty {
+                        Text("No derived addresses yet")
+                            .zFont(.medium, size: 13, style: Design.Text.secondary)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background {
+                                RoundedRectangle(cornerRadius: Design.Radius._xl)
+                                    .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                            }
+                    }
+
+                    ForEach(store.tongoDerived.sorted(by: { $0.index < $1.index }), id: \.index) { acc in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Index \(acc.index)")
+                                    .zFont(.medium, size: 12, style: Design.Text.secondary)
+                                Text(acc.publicKeyHex)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .zFont(.medium, addressFont: true, size: 13, style: Design.Text.primary)
+                            }
+                            Spacer()
+                            Button {
+                                copyToClipboard(acc.publicKeyHex)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                        }
+                        .padding(12)
+                        .background {
+                            RoundedRectangle(cornerRadius: Design.Radius._xl)
+                                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                        }
+                    }
+
+                    if store.tongoNextAddress != "—" {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Next index \(store.tongoNextIndex)")
+                                    .zFont(.medium, size: 12, style: Design.Text.secondary)
+                                Text(store.tongoNextAddress)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .zFont(.medium, addressFont: true, size: 13, style: Design.Text.primary)
+                            }
+                            Spacer()
+                            Button {
+                                copyToClipboard(store.tongoNextAddress)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                        }
+                        .padding(12)
+                        .background {
+                            RoundedRectangle(cornerRadius: Design.Radius._xl)
+                                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+            }
+
+            ZashiButton(
+                store.isTongoLoading ? "Deriving…" : "Derive next",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                store.send(.tongoDeriveNext)
+            }
+            .disabled(store.isTongoLoading)
+
+            Spacer(minLength: 12)
+        }
+        .frame(maxWidth: .infinity, minHeight: 520, alignment: .top)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+        .onAppear {
+            store.send(.tongoDiscover)
+        }
     }
 }
 

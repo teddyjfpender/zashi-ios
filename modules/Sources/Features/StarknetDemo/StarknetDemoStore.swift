@@ -51,6 +51,7 @@ public struct StarknetDemo {
         public var showFundSheet = false
         public var showTongoTransferSheet = false
         public var showWithdrawSheet = false
+        public var showTongoReceiveSheet = false
         public var isConfidential = false
         public var isTongoLoading = false
         public var tongoAddress: String = "—"
@@ -62,6 +63,7 @@ public struct StarknetDemo {
         public var tongoNextIndex: Int = 1
         public var tongoNextAddress: String = "—"
         public var lastTongoTx: String?
+        public var tongoDerived: [TongoAccountState] = []
         public var isLoading = false
         public var isDeriving = false
         public var isDeploying = false
@@ -84,6 +86,7 @@ public struct StarknetDemo {
         case setWithdrawTo(String)
         case setWithdrawAmount(String)
         case setShowWithdrawSheet(Bool)
+        case setShowTongoReceiveSheet(Bool)
         case deriveTapped
         case deriveResponse(Result<StarknetAccountData, StarknetDemoError>)
         case balanceTapped
@@ -107,6 +110,7 @@ public struct StarknetDemo {
         case tongoRollover
         case tongoRagequit
         case tongoTxResponse(Result<String, StarknetDemoError>)
+        case tongoDeriveNext
 
         public static func == (lhs: Action, rhs: Action) -> Bool {
             switch (lhs, rhs) {
@@ -148,6 +152,8 @@ public struct StarknetDemo {
                 return a == b
             case (.setShowWithdrawSheet(let a), .setShowWithdrawSheet(let b)):
                 return a == b
+            case (.setShowTongoReceiveSheet(let a), .setShowTongoReceiveSheet(let b)):
+                return a == b
             case (.deriveResponse(let a), .deriveResponse(let b)):
                 return a == b
             case (.balanceResponse(let a), .balanceResponse(let b)):
@@ -188,17 +194,19 @@ public struct StarknetDemo {
                     default:
                         return false
                     }
-                case (.tongoTxResponse(let a), .tongoTxResponse(let b)):
-                    switch (a, b) {
-                    case (.success(let l), .success(let r)): return l == r
-                    case (.failure, .failure): return true
-                    default: return false
-                    }
-                default:
-                    return false
+            case (.tongoTxResponse(let a), .tongoTxResponse(let b)):
+                switch (a, b) {
+                case (.success(let l), .success(let r)): return l == r
+                case (.failure, .failure): return true
+                default: return false
                 }
+            case (.tongoDeriveNext, .tongoDeriveNext):
+                return true
+            default:
+                return false
             }
         }
+    }
     
     @Dependency(\.starknetWalletClient) var starknetWalletClient
     @Dependency(\.walletStorage) var walletStorage
@@ -248,6 +256,9 @@ public struct StarknetDemo {
                 return .none
             case .setShowWithdrawSheet(let value):
                 state.showWithdrawSheet = value
+                return .none
+            case .setShowTongoReceiveSheet(let value):
+                state.showTongoReceiveSheet = value
                 return .none
                 
             case .onAppear:
@@ -409,6 +420,7 @@ public struct StarknetDemo {
 
             case .tongoDiscoverResponse(.success(let result)):
                 state.isTongoLoading = false
+                state.tongoDerived = result.discovered
                 if let active = result.active {
                     state.tongoAddress = active.addressHex
                     state.tongoPublicKey = active.publicKeyHex
@@ -419,7 +431,7 @@ public struct StarknetDemo {
                 }
                 if let next = result.nextReceive {
                     state.tongoNextIndex = next.index
-                    state.tongoNextAddress = next.addressHex
+                    state.tongoNextAddress = next.publicKeyHex
                 }
                 return .none
 
@@ -442,6 +454,11 @@ public struct StarknetDemo {
                 state.tongoPending = res.pending
                 state.tongoNonce = res.nonce
                 state.tongoIndex = res.index
+                if !state.tongoDerived.contains(where: { $0.index == res.index }) {
+                    state.tongoDerived.append(res)
+                }
+                state.tongoNextIndex = res.index + 1
+                state.tongoNextAddress = "—"
                 return .none
 
             case .tongoRefreshResponse(.failure(let err)):
@@ -491,6 +508,12 @@ public struct StarknetDemo {
                 state.isTongoLoading = false
                 state.error = "Tongo operation failed: \(err.message)"
                 return .none
+
+            case .tongoDeriveNext:
+                guard let account = state.derivedAccount else { return .none }
+                state.isTongoLoading = true
+                state.error = nil
+                return tongoNextAddressEffect(state: &state, starknet: account)
             }
         }
     }
@@ -598,6 +621,21 @@ private extension StarknetDemo {
                 await send(.tongoTxResponse(.success(hash.toHex())))
             } catch {
                 await send(.tongoTxResponse(.failure(.message(error.localizedDescription))))
+            }
+        }
+    }
+
+    func tongoNextAddressEffect(state: inout State, starknet: StarknetAccountData) -> Effect<Action> {
+        let mnemonic = state.mnemonic
+        let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
+        let nextIdx = state.tongoNextIndex
+        return .run { send in
+            do {
+                let (snAccount, provider) = try makeStarknetAccount(from: starknet)
+                let res = try await tongoClient.balance(mnemonic, nextIdx, snAccount, contract, provider)
+                await send(.tongoRefreshResponse(.success(res)))
+            } catch {
+                await send(.tongoRefreshResponse(.failure(.message(error.localizedDescription))))
             }
         }
     }
