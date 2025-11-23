@@ -41,8 +41,16 @@ public struct StarknetDemo {
         public var lastTransferTx: String?
         public var transferTo: String = ""
         public var transferAmount: String = ""
+        public var fundAmount: String = "1"
+        public var tongoTransferTo: String = ""
+        public var tongoTransferAmount: String = "1"
+        public var tongoWithdrawTo: String = ""
+        public var tongoWithdrawAmount: String = "1"
         public var isTransferring = false
         public var showTransferSheet = false
+        public var showFundSheet = false
+        public var showTongoTransferSheet = false
+        public var showWithdrawSheet = false
         public var isConfidential = false
         public var isTongoLoading = false
         public var tongoAddress: String = "—"
@@ -68,6 +76,14 @@ public struct StarknetDemo {
         case setTransferTo(String)
         case setTransferAmount(String)
         case setShowTransferSheet(Bool)
+        case setFundAmount(String)
+        case setShowFundSheet(Bool)
+        case setTongoTransferTo(String)
+        case setTongoTransferAmount(String)
+        case setShowTongoTransferSheet(Bool)
+        case setWithdrawTo(String)
+        case setWithdrawAmount(String)
+        case setShowWithdrawSheet(Bool)
         case deriveTapped
         case deriveResponse(Result<StarknetAccountData, StarknetDemoError>)
         case balanceTapped
@@ -115,6 +131,22 @@ public struct StarknetDemo {
             case (.setTransferAmount(let a), .setTransferAmount(let b)):
                 return a == b
             case (.setShowTransferSheet(let a), .setShowTransferSheet(let b)):
+                return a == b
+            case (.setFundAmount(let a), .setFundAmount(let b)):
+                return a == b
+            case (.setShowFundSheet(let a), .setShowFundSheet(let b)):
+                return a == b
+            case (.setTongoTransferTo(let a), .setTongoTransferTo(let b)):
+                return a == b
+            case (.setTongoTransferAmount(let a), .setTongoTransferAmount(let b)):
+                return a == b
+            case (.setShowTongoTransferSheet(let a), .setShowTongoTransferSheet(let b)):
+                return a == b
+            case (.setWithdrawTo(let a), .setWithdrawTo(let b)):
+                return a == b
+            case (.setWithdrawAmount(let a), .setWithdrawAmount(let b)):
+                return a == b
+            case (.setShowWithdrawSheet(let a), .setShowWithdrawSheet(let b)):
                 return a == b
             case (.deriveResponse(let a), .deriveResponse(let b)):
                 return a == b
@@ -192,6 +224,30 @@ public struct StarknetDemo {
 
             case .setShowTransferSheet(let value):
                 state.showTransferSheet = value
+                return .none
+            case .setFundAmount(let value):
+                state.fundAmount = value
+                return .none
+            case .setShowFundSheet(let value):
+                state.showFundSheet = value
+                return .none
+            case .setTongoTransferTo(let value):
+                state.tongoTransferTo = value
+                return .none
+            case .setTongoTransferAmount(let value):
+                state.tongoTransferAmount = value
+                return .none
+            case .setShowTongoTransferSheet(let value):
+                state.showTongoTransferSheet = value
+                return .none
+            case .setWithdrawTo(let value):
+                state.tongoWithdrawTo = value
+                return .none
+            case .setWithdrawAmount(let value):
+                state.tongoWithdrawAmount = value
+                return .none
+            case .setShowWithdrawSheet(let value):
+                state.showWithdrawSheet = value
                 return .none
                 
             case .onAppear:
@@ -426,6 +482,9 @@ public struct StarknetDemo {
             case .tongoTxResponse(.success(let hash)):
                 state.isTongoLoading = false
                 state.lastTongoTx = hash
+                state.showFundSheet = false
+                state.showTongoTransferSheet = false
+                state.showWithdrawSheet = false
                 return .concatenate(.send(.tongoRefresh), .send(.balanceTapped))
 
             case .tongoTxResponse(.failure(let err)):

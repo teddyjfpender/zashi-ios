@@ -138,19 +138,19 @@ public struct StarknetDemoView: View {
         HStack {
             if store.isConfidential {
                 homeButton("Fund", icon: Asset.Assets.Icons.received.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoFund(amount: BigInt(1)))
+                    store.send(.setShowFundSheet(true))
                 }
                 
                 Spacer(minLength: 8)
                 
                 homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoTransfer(to: store.tongoPublicKey, amount: BigInt(1)))
+                    store.send(.setShowTongoTransferSheet(true))
                 }
                 
                 Spacer(minLength: 8)
                 
                 homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
-                    store.send(.tongoWithdraw(to: "0x1234567890abcdef", amount: BigInt(1)))
+                    store.send(.setShowWithdrawSheet(true))
                 }
                 
                 Spacer(minLength: 8)
@@ -195,6 +195,18 @@ public struct StarknetDemoView: View {
         }
         .zashiSheet(isPresented: Binding(get: { store.showTransferSheet }, set: { store.send(.setShowTransferSheet($0)) })) {
             transferSheet
+                .applyScreenBackground()
+        }
+        .zashiSheet(isPresented: Binding(get: { store.showFundSheet }, set: { store.send(.setShowFundSheet($0)) })) {
+            fundSheet
+                .applyScreenBackground()
+        }
+        .zashiSheet(isPresented: Binding(get: { store.showTongoTransferSheet }, set: { store.send(.setShowTongoTransferSheet($0)) })) {
+            tongoTransferSheet
+                .applyScreenBackground()
+        }
+        .zashiSheet(isPresented: Binding(get: { store.showWithdrawSheet }, set: { store.send(.setShowWithdrawSheet($0)) })) {
+            withdrawSheet
                 .applyScreenBackground()
         }
     }
@@ -531,6 +543,204 @@ public struct StarknetDemoView: View {
                 showReceiveSheet = false
             }
             
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+    }
+
+    private var fundSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+
+            Text("Fund STRK to Tongo")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Amount (integer STRK)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "1",
+                    text: Binding(
+                        get: { store.fundAmount },
+                        set: { store.send(.setFundAmount($0)) }
+                    )
+                )
+                .keyboardType(.numberPad)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius._xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let tx = store.lastTongoTx {
+                infoRow(title: "Last fund tx", value: shorten(tx))
+            }
+            if store.isTongoLoading {
+                infoRow(title: "Status", value: "Submitting…")
+            }
+
+            ZashiButton(
+                store.isTongoLoading ? "Funding…" : "Fund",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                if let amt = BigInt(store.fundAmount.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    store.send(.tongoFund(amount: amt))
+                }
+            }
+            .disabled(store.isTongoLoading || store.fundAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+    }
+
+    private var tongoTransferSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+
+            Text("Confidential transfer")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Recipient pubkey (0x04...)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "0x04...",
+                    text: Binding(
+                        get: { store.tongoTransferTo },
+                        set: { store.send(.setTongoTransferTo($0)) }
+                    )
+                )
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius._xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+
+                Text("Amount (STRK)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "1",
+                    text: Binding(
+                        get: { store.tongoTransferAmount },
+                        set: { store.send(.setTongoTransferAmount($0)) }
+                    )
+                )
+                .keyboardType(.numberPad)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius._xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let tx = store.lastTongoTx {
+                infoRow(title: "Last transfer tx", value: shorten(tx))
+            }
+            if store.isTongoLoading {
+                infoRow(title: "Status", value: "Submitting…")
+            }
+
+            ZashiButton(
+                store.isTongoLoading ? "Sending…" : "Send",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                let amtStr = store.tongoTransferAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let amt = BigInt(amtStr) {
+                    store.send(.tongoTransfer(to: store.tongoTransferTo, amount: amt))
+                }
+            }
+            .disabled(store.isTongoLoading || store.tongoTransferTo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.tongoTransferAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+    }
+
+    private var withdrawSheet: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(Design.Utility.Gray._200.color(colorScheme))
+                .frame(width: 48, height: 5)
+                .padding(.top, 8)
+
+            Text("Withdraw to L1")
+                .zFont(.semiBold, size: 20, style: Design.Text.primary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("L1 address (0x...)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "0x...",
+                    text: Binding(
+                        get: { store.tongoWithdrawTo },
+                        set: { store.send(.setWithdrawTo($0)) }
+                    )
+                )
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius._xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+
+                Text("Amount (STRK)")
+                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                TextField(
+                    "1",
+                    text: Binding(
+                        get: { store.tongoWithdrawAmount },
+                        set: { store.send(.setWithdrawAmount($0)) }
+                    )
+                )
+                .keyboardType(.numberPad)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: Design.Radius._xl)
+                        .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let tx = store.lastTongoTx {
+                infoRow(title: "Last withdraw tx", value: shorten(tx))
+            }
+            if store.isTongoLoading {
+                infoRow(title: "Status", value: "Submitting…")
+            }
+
+            ZashiButton(
+                store.isTongoLoading ? "Withdrawing…" : "Withdraw",
+                type: .primary,
+                infinityWidth: true,
+                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+            ) {
+                let amtStr = store.tongoWithdrawAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let amt = BigInt(amtStr) {
+                    store.send(.tongoWithdraw(to: store.tongoWithdrawTo, amount: amt))
+                }
+            }
+            .disabled(store.isTongoLoading || store.tongoWithdrawTo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.tongoWithdrawAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
             Spacer(minLength: 8)
         }
         .padding(.horizontal, 20)

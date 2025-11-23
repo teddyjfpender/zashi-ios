@@ -151,6 +151,17 @@ private func pad64(_ hex: String) -> String {
     return padded
 }
 
+/// Parse uncompressed secp-like hex (0x04 + x + y) into ProjectivePoint.
+private func pointFromUncompressedHex(_ hex: String) -> ProjectivePoint? {
+    let trimmed = hex.lowercased().replacingOccurrences(of: "0x", with: "")
+    guard trimmed.hasPrefix("04"), trimmed.count == 130 else { return nil }
+    let payload = String(trimmed.dropFirst(2))
+    let xStr = String(payload.prefix(64))
+    let yStr = String(payload.suffix(64))
+    guard let x = BigInt(xStr, radix: 16), let y = BigInt(yStr, radix: 16) else { return nil }
+    return ProjectivePoint(x: x, y: y, z: 1)
+}
+
 extension TongoClient: DependencyKey {
     public static let liveValue: TongoClient = {
         let impl = TongoClient(
@@ -211,8 +222,10 @@ extension TongoClient: DependencyKey {
                     contractAddressHex: contractHex,
                     provider: provider
                 )
-                // TODO: map hex pubkey to ProjectivePoint; using sender public key as placeholder
-                let op = try await sender.transfer(to: sender.publicKey, amount: amount)
+                guard let dest = pointFromUncompressedHex(toPubKey) else {
+                    throw TongoClientError.invalidHex(toPubKey)
+                }
+                let op = try await sender.transfer(to: dest, amount: amount)
                 return try await op.execute(provider: provider)
             },
             withdraw: { mnemonic, index, starknetAccount, contractHex, provider, l1Hex, amount in
