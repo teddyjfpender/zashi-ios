@@ -108,6 +108,33 @@ public struct StarknetDemoView: View {
     
     private var balanceSection: some View {
         VStack(spacing: 4) {
+            if store.isConfidential, !store.tongoDerived.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.tongoDerived.sorted(by: { $0.index < $1.index }), id: \.index) { acc in
+                            Button {
+                                store.send(.setTongoSelectedIndex(acc.index))
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Acct \(acc.index)")
+                                        .zFont(.medium, size: 12, style: Design.Text.secondary)
+                                    Text("Bal \(acc.balance.description)")
+                                        .zFont(.medium, size: 12, style: Design.Text.primary)
+                                }
+                                .padding(10)
+                                .frame(maxWidth: .infinity)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 14)
+                                        .fill((store.tongoSelectedIndex ?? store.tongoIndex) == acc.index ? Design.Surfaces.bgSecondary.color(colorScheme) : Design.Surfaces.bgPrimary.color(colorScheme))
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(height: 56)
+                .padding(.bottom, 8)
+            }
+
             Text(displayBalance())
                 .zFont(.semiBold, size: 44, style: Design.Text.primary)
                 .redacted(reason: store.isLoading ? .placeholder : [])

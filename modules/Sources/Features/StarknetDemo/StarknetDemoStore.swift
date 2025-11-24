@@ -275,7 +275,8 @@ public struct StarknetDemo {
             case .setTongoSelectedIndex(let value):
                 state.tongoSelectedIndex = value
                 state.tongoSendIndex = value
-                return .none
+                state.tongoIndex = value
+                return .send(.tongoRefresh)
                 
             case .onAppear:
                 if state.mnemonic.isEmpty, let stored = try? walletStorage.exportWallet() {
@@ -622,13 +623,10 @@ private extension StarknetDemo {
         let mnemonic = state.mnemonic
         let contract = "0x00b4cca30f0f641e01140c1c388f55641f1c3fe5515484e622b6cb91d8cee585"
         let idx: Int = {
-            if overrideIndex != nil { return overrideIndex! }
-            switch op {
-            case .transfer:
-                return state.tongoSendIndex ?? state.tongoIndex
-            default:
-                return state.tongoIndex
-            }
+            if let overrideIndex { return overrideIndex }
+            if let selected = state.tongoSelectedIndex { return selected }
+            if let sendIdx = state.tongoSendIndex { return sendIdx }
+            return state.tongoIndex
         }()
         return .run { send in
             do {
