@@ -419,23 +419,23 @@ public struct StarknetDemoView: View {
             let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
             content = AnyView(
                 LazyVGrid(columns: cols, spacing: 12) {
-                    homeButton("Fund", icon: Asset.Assets.Icons.received.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("Fund", icon: Asset.Assets.Icons.received.image, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                         store.send(.setShowFundSheet(true))
                     }
-                    homeButton("Receive", icon: Asset.Assets.Icons.received.image, isLoading: false, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("Receive", icon: Asset.Assets.Icons.received.image, disabled: store.derivedAccount == nil) {
                         store.send(.tongoDiscover)
                         store.send(.setShowTongoReceiveSheet(true))
                     }
-                    homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("Transfer", icon: Asset.Assets.Icons.sent.image, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                         store.send(.setShowTongoTransferSheet(true))
                     }
-                    homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("Withdraw", icon: Asset.Assets.Icons.pay.image, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                         store.send(.setShowWithdrawSheet(true))
                     }
-                    homeButton("Rollover", icon: Asset.Assets.Icons.refreshSingleCCW.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("Rollover", icon: Asset.Assets.Icons.refreshSingleCCW.image, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                         store.send(.tongoRollover)
                     }
-                    homeButton("Ragequit", icon: Asset.Assets.Icons.dotsMenu.image, isLoading: store.isTongoLoading, disabled: store.isTongoLoading || store.derivedAccount == nil) {
+                    homeButton("More", icon: Asset.Assets.Icons.dotsMenu.image, disabled: store.isTongoLoading || store.derivedAccount == nil) {
                         store.send(.tongoRagequit)
                     }
                 }
@@ -777,10 +777,10 @@ public struct StarknetDemoView: View {
             }
 
             ZashiButton(
-                store.isTongoLoading ? "Funding…" : "Fund",
+                "Fund",
                 type: .primary,
                 infinityWidth: true,
-                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+                accessoryView: AnyView(EmptyView())
             ) {
                 if let amt = BigInt(store.fundAmount.trimmingCharacters(in: .whitespacesAndNewlines)) {
                     store.send(.tongoFund(amount: amt))
@@ -863,10 +863,10 @@ public struct StarknetDemoView: View {
             }
 
             ZashiButton(
-                store.isTongoLoading ? "Sending…" : "Send",
+                "Send",
                 type: .primary,
                 infinityWidth: true,
-                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+                accessoryView: AnyView(EmptyView())
             ) {
                 let amtStr = store.tongoTransferAmount.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let amt = BigInt(amtStr) {
@@ -952,10 +952,10 @@ public struct StarknetDemoView: View {
             }
 
             ZashiButton(
-                store.isTongoLoading ? "Withdrawing…" : "Withdraw",
+                "Withdraw",
                 type: .primary,
                 infinityWidth: true,
-                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+                accessoryView: AnyView(EmptyView())
             ) {
                 let amtStr = store.tongoWithdrawAmount.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let amt = BigInt(amtStr) {
@@ -1049,10 +1049,10 @@ public struct StarknetDemoView: View {
             }
 
             ZashiButton(
-                store.isTongoLoading ? "Deriving…" : "Derive next",
+                "Derive next",
                 type: .primary,
                 infinityWidth: true,
-                accessoryView: store.isTongoLoading ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
+                accessoryView: AnyView(EmptyView())
             ) {
                 store.send(.tongoDeriveNext)
             }
