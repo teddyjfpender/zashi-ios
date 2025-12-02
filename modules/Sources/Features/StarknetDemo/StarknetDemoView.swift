@@ -28,37 +28,66 @@ public struct StarknetDemoView: View {
                     topBar
                         .padding(.top, 12)
                         .screenHorizontalPadding()
-                    
+
                     header
                         .screenHorizontalPadding()
                         .padding(.top, 4)
-                    
+
                     balanceSection
                         .padding(.top, 12)
                         .screenHorizontalPadding()
-                    
+
                     buttonsRow
                         .padding(.top, 24)
                         .screenHorizontalPadding()
-                    
-                    VStack(spacing: 16) {
-                        placeholder
-                        
-                        accountCard
-                        
-                        if let error = store.error {
-                            errorCard(error)
-                        }
+
+                    if let error = store.error {
+                        errorCard(error)
+                            .padding(.top, 24)
+                            .screenHorizontalPadding()
                     }
-                    .padding(.vertical, 24)
-                    .screenHorizontalPadding()
+
+                    activitySection
+                        .padding(.top, 24)
+                        .screenHorizontalPadding()
                 }
+            }
+            .refreshable {
+                store.send(.refreshAll)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
             .applyScreenBackground()
             .navigationBarHidden(true)
             .onChange(of: store.network) { _ in store.send(.balanceTapped) }
             .task {
                 store.send(.onAppear)
+            }
+            .overlay(alignment: .top) {
+                successToast
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var successToast: some View {
+        if let message = store.successMessage {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                Text(message)
+                    .zFont(.medium, size: 14, style: Design.Text.primary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background {
+                Capsule()
+                    .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                    .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 4)
+            }
+            .padding(.top, 60)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .onTapGesture {
+                store.send(.stopPolling)
             }
         }
     }
@@ -70,11 +99,12 @@ public struct StarknetDemoView: View {
                 store.send(.accountSwitcherTapped)
             } label: {
                 HStack(spacing: 8) {
-                    Asset.Assets.Icons.zashiLogoSq.image
+                    Asset.Assets.Icons.strkLogo.image
                         .resizable()
+                        .aspectRatio(contentMode: .fit)
                         .frame(width: 22, height: 22)
                         .clipShape(Circle())
-                    Text("zashi")
+                    Text("starknet")
                         .zFont(.semiBold, size: 16, style: Design.Text.primary)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 14, weight: .semibold))
@@ -90,14 +120,59 @@ public struct StarknetDemoView: View {
             }
             
             Spacer()
-            
-            HStack(spacing: 12) {
-                CapsuleIconButton(image: Asset.Assets.eyeOn.image) {
-                    store.send(.toggleConfidential)
+
+            // Public/Private toggle
+            HStack(spacing: 0) {
+                Button {
+                    if store.isConfidential {
+                        store.send(.toggleConfidential)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "eye")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Public")
+                            .zFont(.medium, size: 12, style: store.isConfidential ? Design.Text.secondary : Design.Text.primary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background {
+                        if !store.isConfidential {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                        }
+                    }
                 }
-                CapsuleIconButton(image: Image(systemName: "gearshape")) {
-                    // placeholder for settings
+                .buttonStyle(.plain)
+                .foregroundColor(!store.isConfidential ? Design.Text.primary.color(colorScheme) : Design.Text.secondary.color(colorScheme))
+
+                Button {
+                    if !store.isConfidential {
+                        store.send(.toggleConfidential)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.shield")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Private")
+                            .zFont(.medium, size: 12, style: store.isConfidential ? Design.Text.primary : Design.Text.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background {
+                        if store.isConfidential {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                        }
+                    }
                 }
+                .buttonStyle(.plain)
+                .foregroundColor(store.isConfidential ? Design.Text.primary.color(colorScheme) : Design.Text.secondary.color(colorScheme))
+            }
+            .padding(4)
+            .background {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Design.Surfaces.bgSecondary.color(colorScheme))
             }
         }
     }
@@ -108,57 +183,234 @@ public struct StarknetDemoView: View {
     
     private var balanceSection: some View {
         VStack(spacing: 4) {
-            if store.isConfidential, !store.tongoDerived.isEmpty {
+            if store.isConfidential {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         ForEach(store.tongoDerived.sorted(by: { $0.index < $1.index }), id: \.index) { acc in
+                            let isSelected = (store.tongoSelectedIndex ?? store.tongoIndex) == acc.index
                             Button {
                                 store.send(.setTongoSelectedIndex(acc.index))
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Acct \(acc.index)")
-                                        .zFont(.medium, size: 12, style: Design.Text.secondary)
-                                    Text("Bal \(acc.balance.description)")
-                                        .zFont(.medium, size: 12, style: Design.Text.primary)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 4) {
+                                        Text("Acct \(acc.index)")
+                                            .zFont(.medium, size: 12, style: Design.Text.secondary)
+                                        if acc.pending > 0 {
+                                            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundColor(.orange)
+                                        } else if isSelected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundColor(.green)
+                                        }
+                                    }
+                                    Text(formatTongoBalance(acc.balance))
+                                        .zFont(.semiBold, size: 14, style: Design.Text.primary)
                                 }
-                                .padding(10)
-                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
                                 .background {
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .fill((store.tongoSelectedIndex ?? store.tongoIndex) == acc.index ? Design.Surfaces.bgSecondary.color(colorScheme) : Design.Surfaces.bgPrimary.color(colorScheme))
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .fill(isSelected ? Design.Surfaces.bgSecondary.color(colorScheme) : Design.Surfaces.bgPrimary.color(colorScheme))
+                                        .shadow(color: .black.opacity(isSelected ? 0.08 : 0.04), radius: 4, x: 0, y: 2)
+                                }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(isSelected ? Design.Text.primary.color(colorScheme).opacity(0.15) : Color.clear, lineWidth: 1)
                                 }
                             }
+                            .buttonStyle(.plain)
                         }
+
+                        // Add new account button
+                        Button {
+                            store.send(.tongoDeriveNext)
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundColor(Design.Text.secondary.color(colorScheme))
+                                Text("New")
+                                    .zFont(.medium, size: 11, style: Design.Text.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                                    .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 3]))
+                                    .foregroundColor(Design.Text.secondary.color(colorScheme).opacity(0.3))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isTongoLoading && !store.isPolling)
+                        .opacity(store.isTongoLoading && !store.isPolling ? 0.5 : 1)
                     }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 6)
                 }
-                .frame(height: 56)
                 .padding(.bottom, 8)
             }
 
             Text(displayBalance())
                 .zFont(.semiBold, size: 44, style: Design.Text.primary)
-                .redacted(reason: store.isLoading ? .placeholder : [])
-            
+                .contentTransition(.numericText())
+                .animation(Animation.easeInOut(duration: 0.3), value: store.balanceHex)
+                .redacted(reason: store.isLoading && !store.isPolling ? .placeholder : [])
+
             Text(store.network == .mainnet ? "STRK · Mainnet" : "STRK · Sepolia")
                 .zFont(.medium, size: 14, style: Design.Text.secondary)
-            
+
             if let eth = ethBalanceDisplay() {
                 Text("ETH: \(eth)")
                     .zFont(.medium, size: 12, style: Design.Text.secondary)
+                    .contentTransition(.numericText())
+                    .animation(Animation.easeInOut(duration: 0.3), value: store.ethBalanceHex)
             }
-            
+
             if store.isConfidential {
-                VStack(spacing: 2) {
-                    Text("Tongo balance: \(store.tongoBalance.description)")
-                        .zFont(.medium, size: 12, style: Design.Text.secondary)
-                    Text("Pending: \(store.tongoPending.description)")
-                        .zFont(.medium, size: 12, style: Design.Text.secondary)
-                    if store.isTongoLoading {
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(Design.Text.secondary.color(colorScheme))
+                        Text("Confidential balance:")
+                            .zFont(.medium, size: 12, style: Design.Text.secondary)
+                        Text(formatTongoBalance(store.tongoBalance))
+                            .zFont(.semiBold, size: 12, style: Design.Text.primary)
+                            .contentTransition(.numericText())
+                            .animation(Animation.easeInOut(duration: 0.3), value: store.tongoBalance)
+                    }
+                    if store.tongoPending > 0 {
+                        Text("Pending: \(formatTongoBalance(store.tongoPending))")
+                            .zFont(.medium, size: 11, style: Design.Text.secondary)
+                            .foregroundColor(.orange)
+                    }
+                    if store.isTongoLoading && !store.isPolling {
                         ProgressView().scaleEffect(0.7)
                     }
                 }
+                .padding(.top, 4)
             }
         }
+    }
+
+    private func formatTongoBalance(_ balance: BigInt) -> String {
+        // Tongo balances are stored in whole units (not wei)
+        return "\(balance)"
+    }
+
+    // MARK: - Activity Section
+    private var activitySection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Activity")
+                .zFont(.semiBold, size: 18, style: Design.Text.primary)
+
+            if store.activities.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 28))
+                        .foregroundColor(Design.Text.secondary.color(colorScheme))
+                    Text("No recent activity")
+                        .zFont(.medium, size: 14, style: Design.Text.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(store.activities.prefix(10)) { activity in
+                        activityRow(activity)
+                        if activity.id != store.activities.prefix(10).last?.id {
+                            Divider()
+                                .padding(.leading, 52)
+                        }
+                    }
+                }
+                .background {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Design.Surfaces.bgPrimary.color(colorScheme))
+                }
+            }
+        }
+    }
+
+    private func activityRow(_ activity: StarknetActivity) -> some View {
+        HStack(spacing: 12) {
+            // Icon
+            ZStack {
+                Circle()
+                    .fill(Design.Surfaces.bgSecondary.color(colorScheme))
+                    .frame(width: 40, height: 40)
+                Image(systemName: activityIcon(for: activity.type))
+                    .font(.system(size: 16))
+                    .foregroundColor(activityColor(for: activity.type))
+            }
+
+            // Title and timestamp
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(activity.type.rawValue)
+                        .zFont(.medium, size: 14, style: Design.Text.primary)
+                    if activity.isConfidential {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(Design.Text.secondary.color(colorScheme))
+                    }
+                }
+                Text(timeAgo(from: activity.timestamp))
+                    .zFont(.regular, size: 12, style: Design.Text.secondary)
+            }
+
+            Spacer()
+
+            // Amount
+            if let amount = activity.amount {
+                Text(amount)
+                    .zFont(.medium, size: 14, style: Design.Text.primary)
+                    .foregroundColor(activity.type == .receive || activity.type == .fund ? .green : Design.Text.primary.color(colorScheme))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func activityIcon(for type: StarknetActivity.ActivityType) -> String {
+        switch type {
+        case .deploy: return "checkmark.seal.fill"
+        case .send: return "arrow.up.right"
+        case .receive: return "arrow.down.left"
+        case .fund: return "plus.circle.fill"
+        case .withdraw: return "arrow.down.to.line"
+        case .transfer: return "arrow.left.arrow.right"
+        case .rollover: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    private func activityColor(for type: StarknetActivity.ActivityType) -> Color {
+        switch type {
+        case .deploy: return .blue
+        case .send: return .orange
+        case .receive, .fund: return .green
+        case .withdraw: return .purple
+        case .transfer: return .cyan
+        case .rollover: return .orange
+        }
+    }
+
+    private func timeAgo(from date: Date) -> String {
+        let seconds = Int(-date.timeIntervalSinceNow)
+        if seconds < 60 { return "Just now" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h ago" }
+        let days = hours / 24
+        return "\(days)d ago"
     }
     
     private var buttonsRow: some View {
@@ -220,89 +472,13 @@ public struct StarknetDemoView: View {
             .zashiSheet(isPresented: Binding(get: { store.showTongoReceiveSheet }, set: { store.send(.setShowTongoReceiveSheet($0)) })) { tongoReceiveSheet.applyScreenBackground() }
     }
     
-    private var placeholder: some View {
-        VStack(spacing: 12) {
-            Asset.Assets.Illustrations.emptyState.image
-                .resizable()
-                .frame(width: 164, height: 164)
-            
-            Text(L10n.TransactionHistory.nothingHere)
-                .zFont(.semiBold, size: 18, style: Design.Text.primary)
-        }
-        .frame(maxWidth: .infinity)
-    }
     
-    private var accountCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("Account")
-                    .zFont(.semiBold, size: 16, style: Design.Text.primary)
-                Spacer()
-                networkPicker
-            }
-            
-            infoRow(title: "Path", value: store.derivationPath)
-            infoRow(title: "Class hash", value: store.classHash)
-            infoRow(title: "Address", value: store.derivedAccount?.addressHex ?? "—", monospaced: true)
-            infoRow(title: "Public key", value: store.derivedAccount?.publicKeyHex ?? "—", monospaced: true)
-            
-            if let tx = store.lastDeployTx {
-                    infoRow(title: "Last deploy tx", value: shorten(tx))
-            }
-            if store.isDeploying {
-                infoRow(title: "Status", value: "Deploying…")
-            }
-
-            if store.isConfidential {
-                Divider()
-                infoRow(title: "Tongo address", value: store.tongoAddress, monospaced: true)
-                infoRow(title: "Tongo pubkey", value: store.tongoPublicKey, monospaced: true)
-                infoRow(title: "Index", value: "\(store.tongoIndex)")
-                infoRow(title: "Next index", value: "\(store.tongoNextIndex) → \(shorten(store.tongoNextAddress))")
-                if let tx = store.lastTongoTx {
-                    infoRow(title: "Last Tongo tx", value: shorten(tx))
-                }
-            }
-            
-            ZashiButton(
-                store.isDeriving ? "Deriving…" : "Re-derive account",
-                type: .primary,
-                infinityWidth: true,
-                accessoryView: store.isDeriving ? AnyView(ProgressView().scaleEffect(0.8)) : AnyView(EmptyView())
-            ) {
-                store.send(.deriveTapped)
-            }
-            .disabled(store.isDeriving || store.mnemonic.isEmpty || store.classHash.isEmpty)
-        }
-        .padding(16)
-        .background {
-            RoundedRectangle(cornerRadius: Design.Radius._2xl)
-                .fill(Design.Surfaces.bgSecondary.color(colorScheme))
-        }
-    }
-    
-    private var networkPicker: some View {
-        Picker(
-            "Network",
-            selection: Binding(
-                get: { store.network },
-                set: { store.send(.setNetwork($0)) }
-            )
-        ) {
-            ForEach(StarknetDemo.State.Network.allCases, id: \.self) { net in
-                Text(net.rawValue.capitalized).tag(net)
-            }
-        }
-        .pickerStyle(.segmented)
-        .frame(width: 180)
-    }
-    
-    private func infoRow(title: String, value: String, monospaced: Bool = false) -> some View {
+    private func infoRow(title: String, value: String, monospaced: Bool = false, shortened: Bool = true) -> some View {
         HStack {
             Text(title)
                 .zFont(.medium, size: 14, style: Design.Text.secondary)
             Spacer()
-            Text(shorten(value))
+            Text(shortened ? shorten(value) : value)
                 .zFont(.medium, addressFont: monospaced, size: 14, style: Design.Text.primary)
                 .multilineTextAlignment(.trailing)
         }
@@ -509,7 +685,7 @@ public struct StarknetDemoView: View {
                 infoRow(title: "Last transfer tx", value: shorten(tx))
             }
             if store.isTransferring {
-                infoRow(title: "Status", value: "Submitting…")
+                infoRow(title: "Status", value: "Submitting…", shortened: false)
             }
             
             ZashiButton(
@@ -597,7 +773,7 @@ public struct StarknetDemoView: View {
                 infoRow(title: "Last fund tx", value: shorten(tx))
             }
             if store.isTongoLoading {
-                infoRow(title: "Status", value: "Submitting…")
+                infoRow(title: "Status", value: "Submitting…", shortened: false)
             }
 
             ZashiButton(
@@ -683,7 +859,7 @@ public struct StarknetDemoView: View {
                 infoRow(title: "Last transfer tx", value: shorten(tx))
             }
             if store.isTongoLoading {
-                infoRow(title: "Status", value: "Submitting…")
+                infoRow(title: "Status", value: "Submitting…", shortened: false)
             }
 
             ZashiButton(
@@ -712,12 +888,29 @@ public struct StarknetDemoView: View {
                 .frame(width: 48, height: 5)
                 .padding(.top, 8)
 
-            Text("Withdraw to L1")
+            Text("Withdraw to L2")
                 .zFont(.semiBold, size: 20, style: Design.Text.primary)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("L1 address (0x...)")
-                    .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                HStack {
+                    Text("L2 address (0x...)")
+                        .zFont(.semiBold, size: 14, style: Design.Text.secondary)
+                    Spacer()
+                    Button {
+                        if let address = store.derivedAccount?.addressHex {
+                            store.send(.setWithdrawTo(address))
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: store.tongoWithdrawTo == store.derivedAccount?.addressHex ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(store.tongoWithdrawTo == store.derivedAccount?.addressHex ? .green : Design.Text.secondary.color(colorScheme))
+                            Text("Use my address")
+                                .zFont(.medium, size: 12, style: Design.Text.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 TextField(
                     "0x...",
                     text: Binding(
@@ -755,7 +948,7 @@ public struct StarknetDemoView: View {
                 infoRow(title: "Last withdraw tx", value: shorten(tx))
             }
             if store.isTongoLoading {
-                infoRow(title: "Status", value: "Submitting…")
+                infoRow(title: "Status", value: "Submitting…", shortened: false)
             }
 
             ZashiButton(

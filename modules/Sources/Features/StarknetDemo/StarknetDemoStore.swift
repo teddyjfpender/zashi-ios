@@ -18,6 +18,34 @@ private extension StarknetDemoError {
     }
 }
 
+public struct StarknetActivity: Equatable, Identifiable {
+    public enum ActivityType: String, Equatable {
+        case deploy = "Deploy"
+        case send = "Sent"
+        case receive = "Received"
+        case fund = "Funded"
+        case withdraw = "Withdrew"
+        case transfer = "Transfer"
+        case rollover = "Rollover"
+    }
+
+    public let id: UUID
+    public let type: ActivityType
+    public let txHash: String
+    public let amount: String?
+    public let timestamp: Date
+    public let isConfidential: Bool
+
+    public init(type: ActivityType, txHash: String, amount: String? = nil, isConfidential: Bool = false) {
+        self.id = UUID()
+        self.type = type
+        self.txHash = txHash
+        self.amount = amount
+        self.timestamp = Date()
+        self.isConfidential = isConfidential
+    }
+}
+
 @Reducer
 public struct StarknetDemo {
     public init() { }
@@ -63,6 +91,8 @@ public struct StarknetDemo {
         public var tongoNextIndex: Int = 1
         public var tongoNextAddress: String = "—"
         public var lastTongoTx: String?
+        public var pendingTongoOp: StarknetActivity.ActivityType?
+        public var pendingTongoAmount: String?
         public var tongoDerived: [TongoAccountState] = []
         public var tongoSendIndex: Int?
         public var tongoSelectedIndex: Int?
@@ -70,6 +100,10 @@ public struct StarknetDemo {
         public var isDeriving = false
         public var isDeploying = false
         public var error: String?
+        public var successMessage: String?
+        public var isPolling = false
+        public var pollCount = 0
+        public var activities: [StarknetActivity] = []
 
         public init() { }
     }
@@ -115,6 +149,13 @@ public struct StarknetDemo {
         case tongoRagequit
         case tongoTxResponse(Result<String, StarknetDemoError>)
         case tongoDeriveNext
+        // Polling & feedback
+        case startPolling
+        case pollTick
+        case stopPolling
+        case clearSuccessMessage
+        case refreshAll
+        case backgroundRefresh
 
         public static func == (lhs: Action, rhs: Action) -> Bool {
             switch (lhs, rhs) {
@@ -210,6 +251,13 @@ public struct StarknetDemo {
                 }
             case (.tongoDeriveNext, .tongoDeriveNext):
                 return true
+            case (.startPolling, .startPolling),
+                 (.pollTick, .pollTick),
+                 (.stopPolling, .stopPolling),
+                 (.clearSuccessMessage, .clearSuccessMessage),
+                 (.refreshAll, .refreshAll),
+                 (.backgroundRefresh, .backgroundRefresh):
+                return true
             default:
                 return false
             }
@@ -219,6 +267,9 @@ public struct StarknetDemo {
     @Dependency(\.starknetWalletClient) var starknetWalletClient
     @Dependency(\.walletStorage) var walletStorage
     @Dependency(\.tongoClient) var tongoClient
+    @Dependency(\.continuousClock) var clock
+
+    private enum CancelID { case polling }
     
     public var body: some Reducer<State, Action> {
         Reduce { state, action in
@@ -313,7 +364,10 @@ public struct StarknetDemo {
 
             case .balanceTapped:
                 guard let account = state.derivedAccount else { return .none }
-                state.isLoading = true
+                // Only show loading indicator if not background polling
+                if !state.isPolling {
+                    state.isLoading = true
+                }
                 state.error = nil
                 let network = state.network == .mainnet ? starknetWalletClient.mainnet : starknetWalletClient.sepolia
                 return .run { send in
@@ -361,7 +415,9 @@ public struct StarknetDemo {
             case .deployResponse(.success(let txHash)):
                 state.isDeploying = false
                 state.lastDeployTx = txHash
-                return .send(.balanceTapped)
+                state.successMessage = "Account deployed!"
+                state.activities.insert(StarknetActivity(type: .deploy, txHash: txHash), at: 0)
+                return .concatenate(.send(.balanceTapped), .send(.startPolling))
             
             case .deployResponse(.failure(let error)):
                 state.isDeploying = false
@@ -412,7 +468,9 @@ public struct StarknetDemo {
                 state.isTransferring = false
                 state.lastTransferTx = txHash
                 state.showTransferSheet = false
-                return .send(.balanceTapped)
+                state.successMessage = "Transfer sent!"
+                state.activities.insert(StarknetActivity(type: .send, txHash: txHash, amount: "\(state.transferAmount) STRK"), at: 0)
+                return .concatenate(.send(.balanceTapped), .send(.startPolling))
 
             case .transferResponse(.failure(let error)):
                 state.isTransferring = false
@@ -461,7 +519,10 @@ public struct StarknetDemo {
 
             case .tongoRefresh:
                 guard let account = state.derivedAccount else { return .none }
-                state.isTongoLoading = true
+                // Only show loading indicator if not background polling
+                if !state.isPolling {
+                    state.isTongoLoading = true
+                }
                 state.error = nil
                 return tongoRefreshEffect(state: &state, starknet: account)
 
@@ -473,7 +534,10 @@ public struct StarknetDemo {
                 state.tongoPending = res.pending
                 state.tongoNonce = res.nonce
                 state.tongoIndex = res.index
-                if !state.tongoDerived.contains(where: { $0.index == res.index }) {
+                // Update existing entry or append new one
+                if let idx = state.tongoDerived.firstIndex(where: { $0.index == res.index }) {
+                    state.tongoDerived[idx] = res
+                } else {
                     state.tongoDerived.append(res)
                 }
                 state.tongoNextIndex = res.index + 1
@@ -491,30 +555,40 @@ public struct StarknetDemo {
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
+                state.pendingTongoOp = .fund
+                state.pendingTongoAmount = "\(amount)"
                 return tongoOpEffect(state: &state, op: .fund(amount), starknet: account)
 
             case .tongoTransfer(let to, let amount):
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
+                state.pendingTongoOp = .transfer
+                state.pendingTongoAmount = "\(amount)"
                 return tongoOpEffect(state: &state, op: .transfer(to: to, amount: amount), starknet: account, overrideIndex: state.tongoSendIndex)
 
             case .tongoWithdraw(let to, let amount):
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
+                state.pendingTongoOp = .withdraw
+                state.pendingTongoAmount = "\(amount)"
                 return tongoOpEffect(state: &state, op: .withdraw(to: to, amount: amount), starknet: account)
 
             case .tongoRollover:
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
+                state.pendingTongoOp = .rollover
+                state.pendingTongoAmount = nil
                 return tongoOpEffect(state: &state, op: .rollover, starknet: account)
 
             case .tongoRagequit:
                 guard let account = state.derivedAccount else { return .none }
                 state.isTongoLoading = true
                 state.lastTongoTx = nil
+                state.pendingTongoOp = nil
+                state.pendingTongoAmount = nil
                 return tongoOpEffect(state: &state, op: .ragequit, starknet: account)
 
             case .tongoTxResponse(.success(let hash)):
@@ -523,7 +597,15 @@ public struct StarknetDemo {
                 state.showFundSheet = false
                 state.showTongoTransferSheet = false
                 state.showWithdrawSheet = false
-                return .concatenate(.send(.tongoRefresh), .send(.balanceTapped))
+                state.successMessage = "Transaction submitted!"
+                // Record activity
+                if let opType = state.pendingTongoOp {
+                    let amountStr = state.pendingTongoAmount.map { "\($0) STRK" }
+                    state.activities.insert(StarknetActivity(type: opType, txHash: hash, amount: amountStr, isConfidential: true), at: 0)
+                }
+                state.pendingTongoOp = nil
+                state.pendingTongoAmount = nil
+                return .concatenate(.send(.tongoRefresh), .send(.balanceTapped), .send(.startPolling))
 
             case .tongoTxResponse(.failure(let err)):
                 state.isTongoLoading = false
@@ -535,6 +617,70 @@ public struct StarknetDemo {
                 state.isTongoLoading = true
                 state.error = nil
                 return tongoNextAddressEffect(state: &state, starknet: account)
+
+            case .startPolling:
+                guard !state.isPolling else { return .none }
+                state.isPolling = true
+                state.pollCount = 0
+                // Initial delay before first poll to let transaction propagate
+                return .run { send in
+                    try? await clock.sleep(for: .seconds(2))
+                    for await _ in clock.timer(interval: .seconds(4)) {
+                        await send(.pollTick)
+                    }
+                }
+                .cancellable(id: CancelID.polling, cancelInFlight: true)
+
+            case .pollTick:
+                state.pollCount += 1
+                if state.pollCount >= 3 {
+                    return .send(.stopPolling)
+                }
+                // Silent background refresh - don't trigger loading states
+                return .send(.backgroundRefresh)
+
+            case .stopPolling:
+                state.isPolling = false
+                state.pollCount = 0
+                state.successMessage = nil // Clear success message when polling ends
+                return .cancel(id: CancelID.polling)
+
+            case .clearSuccessMessage:
+                state.successMessage = nil
+                return .none
+
+            case .refreshAll:
+                // User-triggered refresh - shows loading states
+                if state.isConfidential {
+                    return .concatenate(.send(.tongoDiscover), .send(.balanceTapped))
+                } else {
+                    return .send(.balanceTapped)
+                }
+
+            case .backgroundRefresh:
+                // Silent refresh during polling - no loading states, just update data
+                guard let account = state.derivedAccount else { return .none }
+                let network = state.network == .mainnet ? starknetWalletClient.mainnet : starknetWalletClient.sepolia
+                if state.isConfidential {
+                    return .run { send in
+                        // Silently fetch balances without triggering loading UI
+                        async let starkBalance: Void = {
+                            if let balances = try? await starknetWalletClient.balance(account, network) {
+                                await send(.balanceResponse(.success(balances)))
+                            }
+                        }()
+                        async let tongoBalance: Void = {
+                            await send(.tongoRefresh)
+                        }()
+                        _ = await (starkBalance, tongoBalance)
+                    }
+                } else {
+                    return .run { send in
+                        if let balances = try? await starknetWalletClient.balance(account, network) {
+                            await send(.balanceResponse(.success(balances)))
+                        }
+                    }
+                }
             }
         }
     }

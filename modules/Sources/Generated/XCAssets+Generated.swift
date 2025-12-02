@@ -161,6 +161,7 @@ public enum Asset {
       public static let userPlus = ImageAsset(name: "userPlus")
       public static let wifiOff = ImageAsset(name: "wifiOff")
       public static let xClose = ImageAsset(name: "xClose")
+      public static let strkLogo = ImageAsset(name: "strkLogo")
       public static let zashiLogoSq = ImageAsset(name: "zashiLogoSq")
       public static let zashiLogoSqBold = ImageAsset(name: "zashiLogoSqBold")
     }
